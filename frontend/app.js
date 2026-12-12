@@ -12,6 +12,10 @@ const state = {
   copies: 1,
   liveviewTimer: null,
   webrtcStream: null,
+  webrtcCameraKey: "",
+  webrtcOpenedAt: 0,
+  webrtcInitPromise: null,
+  keepAliveVideo: null,
   editTimer: null,
   sessionDeadline: 0,
   rfidBuffer: "",
@@ -92,6 +96,15 @@ async function loadConfig() {
 
   renderShowcaseFrames();
   renderFramesGrid();
+
+  // Pre-warm webcam stream in background so EOS Webcam Utility stays connected
+  // and never flashes its "X" splash screen when a customer starts a session.
+  const camMode = (state.settings.camera_mode || "MOCK").toUpperCase();
+  if (camMode === "WEBCAM") {
+    ensureWebcamStream().catch(() => {});
+  } else {
+    releaseWebcamStream();
+  }
 }
 
 function renderShowcaseFrames() {
@@ -156,6 +169,116 @@ async function startSession(method, uid = "") {
   }
 }
 
+function isStreamLive(stream) {
+  return Boolean(
+    stream &&
+      stream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled)
+  );
+}
+
+function getKeepAliveVideo() {
+  if (state.keepAliveVideo) return state.keepAliveVideo;
+  const v = document.createElement("video");
+  v.autoplay = true;
+  v.playsInline = true;
+  v.muted = true;
+  v.setAttribute("aria-hidden", "true");
+  // Must NOT be display:none so Chromium/WebView2 keeps pulling frames from EOS Webcam Utility
+  v.style.cssText =
+    "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.001;pointer-events:none;z-index:-1;";
+  document.body.appendChild(v);
+  state.keepAliveVideo = v;
+  return v;
+}
+
+function releaseWebcamStream() {
+  if (state.webrtcStream) {
+    state.webrtcStream.getTracks().forEach((t) => t.stop());
+    state.webrtcStream = null;
+  }
+  state.webrtcCameraKey = "";
+  state.webrtcOpenedAt = 0;
+  if (state.keepAliveVideo) state.keepAliveVideo.srcObject = null;
+  const video = el("liveviewVideo");
+  if (video) video.srcObject = null;
+}
+
+async function ensureWebcamStream() {
+  if (!navigator.mediaDevices?.getUserMedia) return null;
+  const targetLabel = (state.settings.webcam_label || "").toLowerCase();
+  const targetIdx = Number(state.settings.webcam_index || 0);
+  const cameraKey = `${targetLabel}|${targetIdx}`;
+
+  if (state.webrtcCameraKey === cameraKey && isStreamLive(state.webrtcStream)) {
+    return { stream: state.webrtcStream, freshlyOpened: false };
+  }
+
+  if (state.webrtcInitPromise) {
+    return await state.webrtcInitPromise;
+  }
+
+  state.webrtcInitPromise = (async () => {
+    releaseWebcamStream();
+
+    let tempStream = null;
+    let devices = await navigator.mediaDevices.enumerateDevices();
+    let cams = devices.filter((d) => d.kind === "videoinput");
+
+    // Only open a generic stream if device labels are not yet exposed by the browser
+    if (!cams.some((d) => d.label)) {
+      tempStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      devices = await navigator.mediaDevices.enumerateDevices();
+      cams = devices.filter((d) => d.kind === "videoinput");
+    }
+
+    const matched =
+      (targetLabel && cams.find((d) => d.label.toLowerCase() === targetLabel)) ||
+      (targetLabel && cams.find((d) => d.label.toLowerCase().includes(targetLabel))) ||
+      cams[targetIdx] ||
+      cams[0];
+
+    let stream = tempStream;
+    if (matched && matched.deviceId) {
+      if (tempStream) {
+        tempStream.getTracks().forEach((t) => t.stop());
+      }
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { deviceId: { exact: matched.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+    } else if (!stream) {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+    }
+
+    state.webrtcStream = stream;
+    state.webrtcCameraKey = cameraKey;
+    state.webrtcOpenedAt = Date.now();
+
+    // Keep an always-visible (2x2, opacity 0.001) video sink playing so
+    // Chromium/WebView2 never suspends EOS Webcam Utility while #screenCapture is hidden.
+    const keepAlive = getKeepAliveVideo();
+    keepAlive.srcObject = stream;
+    keepAlive.play().catch(() => {});
+
+    const video = el("liveviewVideo");
+    if (video) {
+      video.srcObject = stream;
+      video.play().catch(() => {});
+    }
+
+    return { stream, freshlyOpened: true };
+  })();
+
+  try {
+    return await state.webrtcInitPromise;
+  } finally {
+    state.webrtcInitPromise = null;
+  }
+}
+
 async function startLiveView() {
   stopLiveView();
   const mode = (state.settings.camera_mode || "MOCK").toUpperCase();
@@ -164,30 +287,28 @@ async function startLiveView() {
 
   if (mode === "WEBCAM" && navigator.mediaDevices?.getUserMedia) {
     img.classList.add("hidden");
-    video.classList.remove("hidden");
+    video.classList.add("hidden");
     try {
-      // Request permission first so device labels are populated
-      let stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const cams = devices.filter((d) => d.kind === "videoinput");
-      const targetLabel = (state.settings.webcam_label || "").toLowerCase();
-      const targetIdx = Number(state.settings.webcam_index || 0);
-      const matched =
-        (targetLabel && cams.find((d) => d.label.toLowerCase() === targetLabel)) ||
-        (targetLabel && cams.find((d) => d.label.toLowerCase().includes(targetLabel))) ||
-        cams[targetIdx] ||
-        cams[0];
+      const result = await ensureWebcamStream();
+      const stream = result?.stream;
+      if (!stream) throw new Error("Stream kamera tidak tersedia");
 
-      if (matched && matched.deviceId) {
-        stream.getTracks().forEach((t) => t.stop());
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { deviceId: { exact: matched.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: false,
-        });
+      if (video.srcObject !== stream) {
+        video.srcObject = stream;
       }
-      state.webrtcStream = stream;
-      video.srcObject = stream;
-      await video.play();
+      if (video.paused) {
+        await video.play();
+      }
+
+      // Ensure EOS Webcam Utility has been streaming for at least 4s since cold open
+      // so its initial "X" splash frame never appears on screen.
+      const elapsed = Date.now() - (state.webrtcOpenedAt || 0);
+      if (elapsed < 4000) {
+        el("shotProgressBadge").textContent = "Menyiapkan kamera...";
+        await wait(4000 - elapsed);
+      }
+
+      video.classList.remove("hidden");
       return;
     } catch (err) {
       showToast("Gagal membuka kamera WebRTC, beralih ke server...");
@@ -212,12 +333,8 @@ function stopLiveView() {
     clearInterval(state.liveviewTimer);
     state.liveviewTimer = null;
   }
-  if (state.webrtcStream) {
-    state.webrtcStream.getTracks().forEach((t) => t.stop());
-    state.webrtcStream = null;
-  }
-  const video = el("liveviewVideo");
-  if (video) video.srcObject = null;
+  // Keep state.webrtcStream and video.srcObject attached & active between sessions
+  // so EOS Webcam Utility never suspends or flashes its "X" splash screen.
 }
 
 async function captureFrame(sessionId, shotIndex) {
@@ -638,6 +755,9 @@ document.querySelectorAll("#copiesRow .chip").forEach((btn) => {
     state.copies = Number(btn.dataset.copies || 1);
   };
 });
+
+window.addEventListener("pagehide", releaseWebcamStream);
+window.addEventListener("beforeunload", releaseWebcamStream);
 
 /* Init */
 loadConfig();
