@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Studio Admin — PhotoBox Studio Kiosk</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Studio Admin Control Center</div>
+          <div class="brand-sub">Deteksi Perangkat, Jejak Foto, Bingkai &amp; Pengaturan</div>
+        </div>
+      </div>
+      <a href="/" class="btn-ghost">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        Kembali ke Kiosk
+      </a>
+    </header>
+
+    <!-- PIN Gate -->
+    <section id="pinGate" class="screen">
+      <div class="card" style="max-width: 400px; margin: 0 auto; width: 100%;">
+        <h2 style="font-size: 20px; margin-bottom: 6px;">Akses Studio Admin</h2>
+        <p style="color: var(--ink-muted); font-size: 13.5px; margin-bottom: 18px;">Masukkan PIN untuk mengelola studio</p>
+        <div class="field">
+          <label for="pinInput">PIN Admin</label>
+          <input id="pinInput" type="password" maxlength="8" placeholder="••••" autofocus />
+        </div>
+        <button id="btnLogin" class="btn btn-primary" style="width: 100%;">Masuk</button>
+      </div>
+    </section>
+
+    <!-- Admin Workspace -->
+    <section id="adminDashboard" class="hidden">
+      <nav class="admin-tabs">
+        <button class="tab-btn active" data-tab="tabDevices">Perangkat &amp; Port</button>
+        <button class="tab-btn" data-tab="tabHistory">Jejak &amp; Riwayat Foto</button>
+        <button class="tab-btn" data-tab="tabFrames">Kelola &amp; Tambah Bingkai</button>
+        <button class="tab-btn" data-tab="tabSettings">Pengaturan &amp; RFID</button>
+      </nav>
+
+      <!-- TAB 1: DEVICES & PORTS -->
+      <div id="tabDevices" class="tab-panel">
+        <div class="section-header" style="margin-bottom: 14px;">
+          <div>
+            <h2 style="font-size: 18px; font-weight: 700;">Deteksi Kamera, Printer &amp; Port Hardware</h2>
+            <p class="section-sub">Memindai perangkat USB kamera, port printer Windows, dan port serial COM</p>
+          </div>
+          <button id="btnScanDevices" class="btn btn-secondary btn-sm">Scan Ulang Perangkat</button>
+        </div>
+
+        <div class="admin-grid">
+          <div class="card-subtle">
+            <h3 style="font-size: 15px; margin-bottom: 10px;">Kamera &amp; Tethering</h3>
+            <div id="camServiceSummary" style="margin-bottom: 12px;"></div>
+            <table class="data-table">
+              <thead><tr><th>Perangkat USB</th><th>Kelas</th><th>Status</th></tr></thead>
+              <tbody id="usbCamerasBody"></tbody>
+            </table>
+          </div>
+
+          <div class="card-subtle">
+            <h3 style="font-size: 15px; margin-bottom: 10px;">Printer &amp; Port Terdeteksi</h3>
+            <table class="data-table">
+              <thead><tr><th>Nama Printer</th><th>Port</th><th>Status</th></tr></thead>
+              <tbody id="printersBody"></tbody>
+            </table>
+          </div>
+
+          <div class="card-subtle">
+            <h3 style="font-size: 15px; margin-bottom: 10px;">Port Serial (COM / ESP32)</h3>
+            <table class="data-table">
+              <thead><tr><th>Port</th><th>Perangkat</th><th>Status</th></tr></thead>
+              <tbody id="serialPortsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: PHOTO HISTORY -->
+      <div id="tabHistory" class="tab-panel hidden">
+        <div class="section-header" style="margin-bottom: 14px;">
+          <div>
+            <h2 style="font-size: 18px; font-weight: 700;">Jejak &amp; Riwayat Sesi Foto</h2>
+            <p class="section-sub">Setiap hasil cetak beserta foto mentahnya tercatat otomatis di sini</p>
+          </div>
+          <button id="btnRefreshHistory" class="btn btn-secondary btn-sm">Muat Ulang Riwayat</button>
+        </div>
+        <div id="historyGrid" class="history-grid"></div>
+      </div>
+
+      <!-- TAB 3: CUSTOM FRAMES -->
+      <div id="tabFrames" class="tab-panel hidden">
+        <div class="admin-grid" style="grid-template-columns: 1.05fr 0.95fr;">
+          <div class="card-subtle">
+            <h3 style="font-size: 16px; margin-bottom: 14px;">Tambah Bingkai Sendiri (PNG / JPG / WebP)</h3>
+            <div class="field">
+              <label>File Bingkai (PNG, JPG, atau WebP)</label>
+              <input id="frameFileInput" type="file" accept="image/*,.png,.jpg,.jpeg,.webp" />
+            </div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-muted);margin-bottom:12px;cursor:pointer;">
+              <input id="frameAutoCutout" type="checkbox" checked />
+              Otomatis buat kotak slot menjadi transparan (untuk file JPG/Gemini)
+            </label>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+              <div class="field">
+                <label>Nama Bingkai</label>
+                <input id="frameNameInput" type="text" placeholder="Misal: Wisuda Hijau 2026" />
+              </div>
+              <div class="field">
+                <label>Preset Tata Letak Slot</label>
+                <select id="framePresetSelect">
+                  <option value="1x3">Strip 1x3 (3 Slot)</option>
+                  <option value="1x4">Strip 1x4 (4 Slot)</option>
+                  <option value="2x2">Kolase 4R 2x2 (4 Slot)</option>
+                  <option value="custom">Custom Manual</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="margin-bottom: 12px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                <span style="font-size: 12.5px; font-weight: 600; color: var(--ink-muted);">Koordinat Slot (px): x, y, width, height</span>
+                <button id="btnAddSlotRow" class="btn btn-secondary btn-sm" type="button">+ Slot</button>
+              </div>
+              <div id="slotRowsContainer"></div>
+            </div>
+
+            <button id="btnUploadFrame" class="btn btn-primary" style="width: 100%;">Simpan Bingkai Baru</button>
+          </div>
+
+          <div class="card-subtle">
+            <h3 style="font-size: 16px; margin-bottom: 12px;">Pratinjau Slot &amp; Daftar Bingkai</h3>
+            <div id="builderPreviewWrap" style="margin-bottom: 16px; text-align: center;">
+              <p style="font-size: 12.5px; color: var(--ink-muted);">Pilih file PNG untuk melihat pratinjau kotak slot</p>
+            </div>
+            <h4 style="font-size: 13.5px; margin-bottom: 8px; color: var(--ink-muted);">Bingkai Aktif</h4>
+            <div id="existingFramesList"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: SETTINGS & RFID -->
+      <div id="tabSettings" class="tab-panel hidden">
+        <div class="admin-grid">
+          <div class="card-subtle">
+            <h3 style="font-size: 16px; margin-bottom: 14px;">Identitas Cabang, Trigger &amp; Kamera</h3>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+              <div class="field">
+                <label>Nama Studio</label>
+                <input id="cfgAppName" type="text" placeholder="PhotoBox Studio" />
+              </div>
+              <div class="field">
+                <label>Nama Cabang / Lokasi</label>
+                <input id="cfgBranchName" type="text" placeholder="Cabang Mall A" />
+              </div>
+            </div>
+            <div class="field">
+              <label>Ganti PIN Admin (kosongkan jika tidak diubah)</label>
+              <input id="cfgNewPin" type="password" maxlength="8" placeholder="••••" />
+            </div>
+            <div class="field">
+              <label>Label Kecil Beranda (Eyebrow)</label>
+              <input id="cfgHeroEyebrow" type="text" placeholder="Self-Service Photo Studio" />
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+              <div class="field">
+                <label>Judul Utama Beranda</label>
+                <input id="cfgHeroTitle" type="text" placeholder="Studio Foto Instan dengan Hasil" />
+              </div>
+              <div class="field">
+                <label>Teks Sorotan Hijau</label>
+                <input id="cfgHeroHighlight" type="text" placeholder="Cetak 300 DPI." />
+              </div>
+            </div>
+            <div class="field">
+              <label>Deskripsi Beranda</label>
+              <input id="cfgHeroDesc" type="text" />
+            </div>
+            <div class="field">
+              <label>Trigger Mode</label>
+              <select id="cfgTriggerMode">
+                <option value="MANUAL_CLICK">MANUAL_CLICK (Klik Layar / Spasi)</option>
+                <option value="RFID_ONLY">RFID_ONLY (Tap Kartu/Token)</option>
+                <option value="HYBRID">HYBRID (RFID + Tombol Manual)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Validasi RFID</label>
+              <select id="cfgRfidMode">
+                <option value="WHITELIST">WHITELIST (Hanya Kartu Terdaftar)</option>
+                <option value="OPEN_TOKEN">OPEN_TOKEN (Semua Kartu Terbaca)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Mode Kamera</label>
+              <select id="cfgCameraMode">
+                <option value="WEBCAM">WEBCAM (Integrated / USB Camera)</option>
+                <option value="MOCK">MOCK (Simulasi Studio)</option>
+                <option value="DIGICAMCONTROL">DIGICAMCONTROL (DSLR USB)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Pilih Input Kamera (Webcam / USB Camera / Capture Card)</label>
+              <select id="cfgWebcamIndex"></select>
+            </div>
+            <div class="field">
+              <label>URL digiCamControl</label>
+              <input id="cfgDigicamUrl" type="text" />
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+              <div class="field"><label>Countdown (detik)</label><input id="cfgCountdown" type="number" min="1" max="15" /></div>
+              <div class="field"><label>Ekstra Jepretan</label><input id="cfgExtraShots" type="number" min="0" max="5" /></div>
+              <div class="field"><label>Timeout Edit (detik)</label><input id="cfgAutoProceed" type="number" min="15" max="300" /></div>
+            </div>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+              <button id="btnSaveSettings" class="btn btn-primary">Simpan Pengaturan</button>
+              <button id="btnTestCapture" class="btn btn-secondary">Test Capture</button>
+              <button id="btnStartDigicam" class="btn btn-secondary">Jalankan digiCamControl</button>
+            </div>
+            <img id="testCaptureImg" class="hidden" style="margin-top: 12px; width: 100%; border-radius: 10px; border: 1px solid var(--border-strong);" />
+          </div>
+
+          <div class="card-subtle">
+            <h3 style="font-size: 16px; margin-bottom: 14px;">Printer &amp; Cetak</h3>
+            <div class="field">
+              <label>Target Printer Windows</label>
+              <select id="cfgPrinterName"></select>
+            </div>
+            <div class="field">
+              <label>Mode Simulasi Cetak</label>
+              <select id="cfgPrintSim">
+                <option value="true">Aktif (Simpan JPG saja)</option>
+                <option value="false">Nonaktif (Cetak langsung ke Printer)</option>
+              </select>
+            </div>
+            <div style="display: flex; gap: 10px; margin-bottom: 14px;">
+              <button id="btnSavePrinter" class="btn btn-primary">Simpan Printer</button>
+              <button id="btnReprintLast" class="btn btn-secondary">Reprint Terakhir</button>
+            </div>
+            <p id="lastOutputLabel" style="font-size: 12.5px; color: var(--ink-muted);"></p>
+
+            <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+            <h3 style="font-size: 16px; margin-bottom: 10px;">Google Drive &amp; QR Code</h3>
+            <div id="gdriveStatusBadge" style="margin-bottom: 10px;"></div>
+            <div class="field">
+              <label>Upload Otomatis ke Google Drive</label>
+              <select id="cfgGdriveEnabled">
+                <option value="true">Aktif (Tampilkan QR Code setelah cetak)</option>
+                <option value="false">Nonaktif (Hanya cetak fisik)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Nama Folder Induk di Google Drive</label>
+              <input id="cfgGdriveFolder" type="text" placeholder="Ombra_PhotoBox_Sessions" />
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="btnConnectGdrive" class="btn btn-secondary" type="button">Hubungkan Google Drive</button>
+              <button id="btnSaveGdrive" class="btn btn-primary" type="button">Simpan Drive</button>
+            </div>
+          </div>
+
+          <div class="card-subtle">
+            <h3 style="font-size: 16px; margin-bottom: 14px;">Daftar Kartu RFID</h3>
+            <div class="field"><label>UID Kartu</label><input id="newRfidUid" type="text" placeholder="Contoh: 0008492014" /></div>
+            <div class="field"><label>Label</label><input id="newRfidLabel" type="text" placeholder="Contoh: Token VIP" /></div>
+            <button id="btnAddRfid" class="btn btn-primary btn-sm" style="margin-bottom: 12px;">Daftarkan Kartu</button>
+            <div id="rfidList" style="max-height: 220px; overflow-y: auto;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/admin.js"></script>
+</body>
+</html>

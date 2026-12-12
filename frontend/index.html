@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PhotoBox Studio Kiosk — Bright Green Edition</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="flashOverlay" class="flash-overlay"></div>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+            <circle cx="12" cy="13" r="3.5"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title" id="appTitle">PhotoBox Studio</div>
+          <div class="brand-sub" id="branchSubtitle">Cabang Utama · 300 DPI Offline</div>
+        </div>
+      </div>
+
+      <div class="status-group">
+        <div class="pill" id="camStatusPill">
+          <span class="dot" id="camDot"></span>
+          <span id="camStatusText">Kamera: Memeriksa</span>
+        </div>
+        <div class="pill" id="prtStatusPill">
+          <span class="dot" id="prtDot"></span>
+          <span id="prtStatusText">Printer: Memeriksa</span>
+        </div>
+        <button class="btn-ghost" id="adminBtn" title="Panel Admin (Ctrl+Shift+A)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+          Studio Admin
+        </button>
+      </div>
+    </header>
+
+    <!-- STATE 1: STANDBY -->
+    <section id="screenStandby" class="screen">
+      <div class="card standby-grid">
+        <div>
+          <div class="eyebrow" id="heroEyebrow">Self-Service Photo Studio</div>
+          <h1 class="hero-title"><span id="heroTitlePrefix" style="color:inherit;">Studio Foto Instan dengan Hasil</span> <span id="heroTitleHighlight">Cetak 300 DPI.</span></h1>
+          <p class="hero-desc" id="heroDesc">
+            Pilih bingkai favorit, ambil beberapa pose terbaik di depan kamera, dan bawa pulang cetakan foto berkualitas studio dalam hitungan detik.
+          </p>
+
+          <div class="step-strip">
+            <div class="step-chip"><span class="step-num">01</span> Sesi Pose</div>
+            <div class="step-chip"><span class="step-num">02</span> Pilih Bingkai &amp; Foto</div>
+            <div class="step-chip"><span class="step-num">03</span> Filter &amp; Cetak</div>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 12px; align-items: flex-start;">
+            <button id="btnStartManual" class="btn btn-primary btn-hero">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+                <circle cx="12" cy="13" r="3.5"/>
+              </svg>
+              Mulai Sesi Foto
+            </button>
+            <div id="rfidBanner" class="rfid-banner hidden">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>
+              </svg>
+              <span>Tempelkan Kartu atau Token RFID untuk Memulai</span>
+            </div>
+            <small id="triggerHint" style="color: var(--ink-muted); font-size: 12.5px;">
+              Tekan tombol di atas atau Spasi untuk memulai sesi
+            </small>
+          </div>
+        </div>
+
+        <div class="showcase-frames" id="showcaseFrames"></div>
+      </div>
+    </section>
+
+    <!-- STATE 2: FRAME SELECTION -->
+    <section id="screenFrame" class="screen hidden">
+      <div class="card">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Pilih Desain Bingkai</h2>
+            <p class="section-sub">Pilih tata letak bingkai yang ingin dicetak</p>
+          </div>
+          <button id="btnBackToStandby" class="btn btn-secondary">Kembali</button>
+        </div>
+
+        <div id="framesGrid" class="frames-grid"></div>
+
+        <div style="display: flex; justify-content: flex-end;">
+          <button id="btnConfirmFrame" class="btn btn-primary" style="font-size: 16px; padding: 14px 32px;">
+            Lanjut ke Pemotretan
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STATE 3: CAPTURE SESSION -->
+    <section id="screenCapture" class="screen hidden">
+      <div class="capture-stage">
+        <video id="liveviewVideo" class="liveview-img hidden" autoplay playsinline muted></video>
+        <img id="liveviewImg" class="liveview-img" alt="Live View" />
+
+        <div class="capture-hud-top">
+          <div class="hud-badge" id="shotProgressBadge">Foto 1 dari 5</div>
+          <div class="hud-badge">Tersenyum ke Arah Lensa</div>
+        </div>
+
+        <div id="countdownOverlay" class="countdown-overlay hidden">
+          <div class="countdown-number" id="countdownNumber">3</div>
+        </div>
+
+        <div id="shotPreviewOverlay" class="shot-preview-overlay hidden">
+          <img id="shotPreviewImg" alt="Hasil Jepretan" />
+          <div style="font-size: 17px; font-weight: 600;">Tersimpan — bersiap untuk pose berikutnya</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STATE 4: PHOTO SELECTION & EDIT -->
+    <section id="screenEdit" class="screen hidden">
+      <div class="card">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Pilih Foto &amp; Filter</h2>
+            <p class="section-sub">Ketuk foto di kanan untuk mengisi slot bingkai, atau pilih bingkai/filter sebelum waktu habis</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <button id="btnBackFromEdit" type="button" class="btn btn-secondary btn-sm">Kembali</button>
+            <button id="btnRetakeSession" type="button" class="btn btn-secondary btn-sm">Foto Ulang</button>
+            <div class="pill" style="background: var(--surface-muted); font-variant-numeric: tabular-nums;">
+              Otomatis cetak dalam <strong id="editTimerText">120</strong>s
+            </div>
+          </div>
+        </div>
+
+        <div class="editor-grid">
+          <div class="preview-panel">
+            <div id="frameCanvasWrap" class="frame-canvas-wrap"></div>
+            <small style="color: var(--ink-muted); font-size: 12px;">Ketuk slot pada bingkai untuk mengosongkan</small>
+          </div>
+
+          <div>
+            <h3 style="margin-bottom: 10px; font-size: 14px; color: var(--ink-muted);">Pilih Bingkai / Tema</h3>
+            <div id="editorFramesStrip" class="editor-frame-strip"></div>
+
+            <h3 style="margin-bottom: 10px; font-size: 14px; color: var(--ink-muted);">Hasil Jepretan (<span id="capturedCount">0</span>)</h3>
+            <div id="galleryGrid" class="gallery-grid"></div>
+
+            <h3 style="margin-bottom: 10px; font-size: 14px; color: var(--ink-muted);">Filter Warna</h3>
+            <div class="filter-row" id="filterRow">
+              <button class="chip active" data-filter="original">Original</button>
+              <button class="chip" data-filter="bw">Black &amp; White</button>
+              <button class="chip" data-filter="warm">Warm Vintage</button>
+              <button class="chip" data-filter="fresh_green">Fresh Mint</button>
+            </div>
+
+            <h3 style="margin-bottom: 10px; font-size: 14px; color: var(--ink-muted);">Jumlah Cetak</h3>
+            <div class="copies-row" id="copiesRow">
+              <button class="chip active" data-copies="1">1 Lembar</button>
+              <button class="chip" data-copies="2">2 Lembar</button>
+            </div>
+
+            <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 14px;">
+              <button id="btnAutoFill" class="btn btn-secondary">Isi Otomatis</button>
+              <button id="btnPrintNow" class="btn btn-primary" style="font-size: 16px; padding: 14px 28px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                Cetak Foto
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STATE 5: PROCESSING & PRINT -->
+    <section id="screenProcessing" class="screen hidden">
+      <div class="card processing-card">
+        <div id="printSpinner" class="spinner"></div>
+        <h2 id="printStatusTitle" style="font-size: 22px; font-weight: 700; margin-bottom: 6px;">
+          Memproses &amp; Mencetak Foto
+        </h2>
+        <p id="printSessionLabel" style="color: var(--ink-muted); font-size: 13.5px; font-weight: 600;"></p>
+        <div class="processing-body">
+          <img id="finalOutputImg" class="final-preview-img hidden" alt="Hasil Final" />
+          <div id="qrBox" class="hidden" style="padding: 18px; background: var(--surface-muted); border: 1px solid var(--border-strong); border-radius: 18px; width: 250px;">
+            <img id="qrImg" class="hidden" style="width: 190px; height: 190px; border-radius: 10px; background: #fff; padding: 8px; margin: 0 auto 10px; display: block;" alt="QR Code Google Drive" />
+            <div id="qrStatusText" style="font-size: 13px; font-weight: 700; color: var(--green-700);">Menyiapkan QR Code Google Drive...</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:14px;margin-top:8px;">
+          <p id="resetCountdownLabel" style="font-weight: 600; font-size: 13.5px; color: var(--green-700);"></p>
+          <button id="btnDoneToStandby" type="button" class="btn btn-secondary btn-sm">Selesai</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

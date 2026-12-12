@@ -1,0 +1,132 @@
+{
+  "frames": [
+    {
+      "id": "strip_1x3_green",
+      "name": "Emerald Studio Strip (3 Pose)",
+      "file": "strip_1x3_green.png",
+      "layout": "2x6 Strip (300 DPI)",
+      "width": 600,
+      "height": 1800,
+      "slot_count": 3,
+      "slots": [
+        {
+          "x": 50,
+          "y": 140,
+          "w": 500,
+          "h": 420
+        },
+        {
+          "x": 50,
+          "y": 590,
+          "w": 500,
+          "h": 420
+        },
+        {
+          "x": 50,
+          "y": 1040,
+          "w": 500,
+          "h": 420
+        }
+      ]
+    },
+    {
+      "id": "strip_1x4_mint",
+      "name": "Fresh Mint Strip (4 Pose)",
+      "file": "strip_1x4_mint.png",
+      "layout": "2x6 Strip (300 DPI)",
+      "width": 600,
+      "height": 1800,
+      "slot_count": 4,
+      "slots": [
+        {
+          "x": 55,
+          "y": 115,
+          "w": 490,
+          "h": 340
+        },
+        {
+          "x": 55,
+          "y": 480,
+          "w": 490,
+          "h": 340
+        },
+        {
+          "x": 55,
+          "y": 845,
+          "w": 490,
+          "h": 340
+        },
+        {
+          "x": 55,
+          "y": 1210,
+          "w": 490,
+          "h": 340
+        }
+      ]
+    },
+    {
+      "id": "collage_2x2_4r",
+      "name": "Bright Green 4R Grid (4 Pose)",
+      "file": "collage_2x2_4r.png",
+      "layout": "4x6 Collage (300 DPI)",
+      "width": 1200,
+      "height": 1800,
+      "slot_count": 4,
+      "slots": [
+        {
+          "x": 75,
+          "y": 180,
+          "w": 500,
+          "h": 650
+        },
+        {
+          "x": 625,
+          "y": 180,
+          "w": 500,
+          "h": 650
+        },
+        {
+          "x": 75,
+          "y": 880,
+          "w": 500,
+          "h": 650
+        },
+        {
+          "x": 625,
+          "y": 880,
+          "w": 500,
+          "h": 650
+        }
+      ]
+    },
+    {
+      "id": "Gemini_Generated_Image_oclkieoclkieoclk",
+      "name": "Gemini_Generated_Image_oclkieoclkieoclk.jpg",
+      "file": "Gemini_Generated_Image_oclkieoclkieoclk.png",
+      "layout": "Custom Frame (300 DPI)",
+      "width": 1152,
+      "height": 3456,
+      "slot_count": 3,
+      "slots": [
+        {
+          "x": 173,
+          "y": 502,
+          "w": 807,
+          "h": 807
+        },
+        {
+          "x": 173,
+          "y": 1415,
+          "w": 807,
+          "h": 807
+        },
+        {
+          "x": 173,
+          "y": 2327,
+          "w": 807,
+          "h": 808
+        }
+      ]
+    }
+  ]
+}

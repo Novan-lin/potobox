@@ -1,0 +1,548 @@
+const el = (id) => document.getElementById(id);
+
+let builderImgSize = { w: 600, h: 1800 };
+let builderImgSrc = "";
+let builderSlots = [
+  { x: 50, y: 140, w: 500, h: 420 },
+  { x: 50, y: 590, w: 500, h: 420 },
+  { x: 50, y: 1040, w: 500, h: 420 },
+];
+
+function showToast(msg) {
+  const t = el("toast");
+  t.textContent = msg;
+  t.classList.remove("hidden");
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.add("hidden"), 2800);
+}
+
+/* Tab switching */
+document.querySelectorAll(".tab-btn").forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
+    btn.classList.add("active");
+    el(btn.dataset.tab).classList.remove("hidden");
+  };
+});
+
+async function login() {
+  const pin = el("pinInput").value.trim();
+  const res = await fetch("/api/admin/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pin }),
+  });
+  if (!res.ok) return showToast("PIN Admin salah");
+  el("pinGate").classList.add("hidden");
+  el("adminDashboard").classList.remove("hidden");
+  await Promise.all([loadDevices(), loadHistory(), loadAdminData(), loadRfidCards()]);
+}
+
+/* 1. Devices & Ports */
+async function loadDevices() {
+  const res = await fetch("/api/admin/devices");
+  const data = await res.json();
+
+  const cam = data.cameras || {};
+  const svc = cam.service || {};
+  el("camServiceSummary").innerHTML = `
+    <span class="${svc.ok ? "badge-ok" : "badge-warn"}">
+      Mode ${cam.mode || "MOCK"} — ${svc.message || "-"}
+    </span>
+  `;
+
+  const camBody = el("usbCamerasBody");
+  const usbList = cam.usb_devices || [];
+  camBody.innerHTML = usbList.length
+    ? usbList.map((d) => `<tr><td>${d.name}</td><td>${d.class}</td><td><span class="badge-ok">${d.status}</span></td></tr>`).join("")
+    : `<tr><td colspan="3" style="color:var(--ink-muted);">Tidak ada kamera USB/WPD terdeteksi (gunakan Mode MOCK atau colokkan DSLR via USB)</td></tr>`;
+
+  const prtBody = el("printersBody");
+  const prtList = data.printers || [];
+  prtBody.innerHTML = prtList.length
+    ? prtList.map((p) => `<tr><td>${p.name}</td><td><code>${p.port}</code></td><td><span class="badge-ok">${p.status}</span></td></tr>`).join("")
+    : `<tr><td colspan="3" style="color:var(--ink-muted);">Tidak ada printer terpasang di Windows</td></tr>`;
+
+  // Sinkronkan juga dropdown Target Printer di tab Pengaturan
+  const prtSelect = el("cfgPrinterName");
+  if (prtSelect && prtList.length) {
+    const prevVal = prtSelect.value;
+    const names = ["SIMULATION", ...prtList.map((p) => p.name).filter(Boolean)];
+    prtSelect.innerHTML = names.map((n) => `<option value="${n}">${n}</option>`).join("");
+    if (names.includes(prevVal)) prtSelect.value = prevVal;
+  }
+
+  const serBody = el("serialPortsBody");
+  const serList = data.serial_ports || [];
+  serBody.innerHTML = serList.length
+    ? serList.map((s) => `<tr><td><code>${s.port}</code></td><td>${s.name}</td><td><span class="badge-ok">${s.status}</span></td></tr>`).join("")
+    : `<tr><td colspan="3" style="color:var(--ink-muted);">Tidak ada port COM aktif</td></tr>`;
+}
+
+/* 2. Photo Trail & History */
+async function loadHistory() {
+  const res = await fetch("/api/admin/history");
+  const data = await res.json();
+  const grid = el("historyGrid");
+  const sessions = data.sessions || [];
+  if (!sessions.length) {
+    grid.innerHTML = `<div class="card-subtle" style="grid-column:1/-1;color:var(--ink-muted);">Belum ada jejak sesi foto yang tersimpan.</div>`;
+    return;
+  }
+
+  grid.innerHTML = "";
+  sessions.forEach((s) => {
+    const card = document.createElement("div");
+    card.className = "history-card";
+    const dt = new Date(s.timestamp).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" });
+    const rawThumbs = (s.raw_photos || []).slice(0, 4).map((r) => `<img src="/captures/${r}" alt="${r}">`).join("");
+    card.innerHTML = `
+      <img class="history-thumb" src="/outputs/${s.output_file}" alt="${s.output_file}">
+      <div style="flex:1; min-width:0;">
+        <div style="font-size:13.5px; font-weight:700;">${s.session_id}</div>
+        <div style="font-size:12px; color:var(--ink-muted);">${dt} · ${s.trigger_method} · ${s.filter}</div>
+        <div style="font-size:12px; color:var(--green-700); font-weight:600; margin-top:2px;">${s.frame_name} (${s.copies}x)</div>
+        <div class="raw-strip">${rawThumbs}</div>
+        <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
+          <button class="btn btn-secondary btn-sm btn-reprint-item">Reprint</button>
+          ${s.gdrive_url ? `<a href="${s.gdrive_url}" target="_blank" class="btn btn-secondary btn-sm" style="text-decoration:none;">Buka Drive</a>` : ""}
+          <button class="btn btn-danger btn-sm btn-del-item">Hapus</button>
+        </div>
+      </div>
+    `;
+    card.querySelector(".btn-reprint-item").onclick = async () => {
+      const r = await fetch("/api/admin/reprint", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ output_file: s.output_file }),
+      });
+      const resData = await r.json();
+      showToast(resData.ok ? `Reprint ${s.output_file} diproses` : resData.error);
+    };
+    card.querySelector(".btn-del-item").onclick = async () => {
+      await fetch(`/api/admin/history/${encodeURIComponent(s.session_id)}`, { method: "DELETE" });
+      showToast(`Sesi ${s.session_id} dihapus`);
+      loadHistory();
+    };
+    grid.appendChild(card);
+  });
+}
+
+/* 3. Custom Frame Builder */
+function applyFramePreset(preset, w, h) {
+  if (preset === "1x3") {
+    builderSlots = [
+      { x: Math.round(w * 0.08), y: Math.round(h * 0.08), w: Math.round(w * 0.84), h: Math.round(h * 0.23) },
+      { x: Math.round(w * 0.08), y: Math.round(h * 0.33), w: Math.round(w * 0.84), h: Math.round(h * 0.23) },
+      { x: Math.round(w * 0.08), y: Math.round(h * 0.58), w: Math.round(w * 0.84), h: Math.round(h * 0.23) },
+    ];
+  } else if (preset === "1x4") {
+    builderSlots = [0, 1, 2, 3].map((i) => ({
+      x: Math.round(w * 0.09),
+      y: Math.round(h * (0.06 + i * 0.205)),
+      w: Math.round(w * 0.82),
+      h: Math.round(h * 0.19),
+    }));
+  } else if (preset === "2x2") {
+    const sw = Math.round(w * 0.42);
+    const sh = Math.round(h * 0.36);
+    builderSlots = [
+      { x: Math.round(w * 0.06), y: Math.round(h * 0.1), w: sw, h: sh },
+      { x: Math.round(w * 0.52), y: Math.round(h * 0.1), w: sw, h: sh },
+      { x: Math.round(w * 0.06), y: Math.round(h * 0.49), w: sw, h: sh },
+      { x: Math.round(w * 0.52), y: Math.round(h * 0.49), w: sw, h: sh },
+    ];
+  }
+  renderSlotRows();
+  renderBuilderPreview();
+}
+
+function renderSlotRows() {
+  const container = el("slotRowsContainer");
+  container.innerHTML = "";
+  builderSlots.forEach((s, idx) => {
+    const row = document.createElement("div");
+    row.className = "slot-row";
+    row.innerHTML = `
+      <span style="font-size:12px;font-weight:700;color:var(--green-700);">#${idx + 1}</span>
+      <input type="number" value="${s.x}" data-k="x" title="X">
+      <input type="number" value="${s.y}" data-k="y" title="Y">
+      <input type="number" value="${s.w}" data-k="w" title="Width">
+      <input type="number" value="${s.h}" data-k="h" title="Height">
+    `;
+    row.querySelectorAll("input").forEach((inp) => {
+      inp.oninput = () => {
+        builderSlots[idx][inp.dataset.k] = Number(inp.value || 0);
+        renderBuilderPreview();
+      };
+    });
+    container.appendChild(row);
+  });
+}
+
+function renderBuilderPreview() {
+  const wrap = el("builderPreviewWrap");
+  if (!builderImgSrc) return;
+  const targetH = 300;
+  const scale = targetH / builderImgSize.h;
+  const targetW = Math.round(builderImgSize.w * scale);
+
+  const rects = builderSlots
+    .map(
+      (s, i) => `<div class="builder-slot-rect" style="left:${s.x * scale}px;top:${s.y * scale}px;width:${s.w * scale}px;height:${s.h * scale}px;">Slot ${i + 1}</div>`
+    )
+    .join("");
+
+  wrap.innerHTML = `
+    <div class="builder-preview-box" style="width:${targetW}px;height:${targetH}px;">
+      ${rects}
+      <img src="${builderImgSrc}" style="position:relative;width:100%;height:100%;pointer-events:none;" alt="Preview">
+    </div>
+    <div style="font-size:12px;color:var(--ink-muted);margin-top:6px;">Resolusi PNG: ${builderImgSize.w} × ${builderImgSize.h} px</div>
+  `;
+}
+
+function renderExistingFrames(frames) {
+  const list = el("existingFramesList");
+  list.className = "admin-frames-gallery";
+  const cacheBust = Date.now();
+  list.innerHTML = (frames || [])
+    .map(
+      (f) => `
+      <div class="admin-frame-card">
+        <img src="/frames/${f.file}?t=${cacheBust}" alt="${f.name}">
+        <div style="font-size:12.5px;font-weight:700;line-height:1.25;">${f.name}</div>
+        <div style="font-size:11.5px;color:var(--ink-muted);">${f.slot_count} slot · ${f.width}×${f.height}</div>
+        <button class="btn btn-danger btn-sm" style="width:100%;margin-top:auto;" data-del-frame="${f.id}">Hapus</button>
+      </div>`
+    )
+    .join("");
+
+  list.querySelectorAll("[data-del-frame]").forEach((btn) => {
+    btn.onclick = async () => {
+      const res = await fetch(`/api/admin/frames/${encodeURIComponent(btn.dataset.delFrame)}`, { method: "DELETE" });
+      const data = await res.json();
+      if (data.ok) {
+        renderExistingFrames(data.frames);
+        showToast("Bingkai dihapus");
+      }
+    };
+  });
+}
+
+/* 4. Settings & RFID */
+async function loadAdminData() {
+  const res = await fetch("/api/admin/settings");
+  const data = await res.json();
+  const s = data.settings;
+
+  el("cfgAppName").value = s.app_name || "PhotoBox Studio";
+  el("cfgBranchName").value = s.branch_name || "Cabang Utama";
+  el("cfgHeroEyebrow").value = s.hero_eyebrow || "";
+  el("cfgHeroTitle").value = s.hero_title || "";
+  el("cfgHeroHighlight").value = s.hero_highlight || "";
+  el("cfgHeroDesc").value = s.hero_desc || "";
+  el("cfgNewPin").value = "";
+  el("cfgTriggerMode").value = s.trigger_mode;
+  el("cfgRfidMode").value = s.rfid_validation_mode;
+  el("cfgCameraMode").value = s.camera_mode;
+  const camSelect = el("cfgWebcamIndex");
+  let webcams = data.webcams && data.webcams.length ? data.webcams : [{ index: 0, label: "Kamera #0" }];
+
+  // Enrich with real browser/Windows Media Foundation camera labels (e.g. EOS Webcam Utility)
+  if (navigator.mediaDevices?.enumerateDevices) {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoInputs = devices.filter((d) => d.kind === "videoinput");
+      if (videoInputs.length) {
+        webcams = videoInputs.map((d, idx) => ({
+          index: idx,
+          label: d.label || `Kamera #${idx}`,
+        }));
+      }
+    } catch (_) {}
+  }
+
+  const dslrs = (data.dslr_devices || []).map((d) => ({
+    value: "DIGICAMCONTROL",
+    label: `${d.name} (DSLR via digiCamControl)`,
+  }));
+  camSelect.innerHTML = [
+    ...webcams.map((c) => `<option value="WEBCAM:${c.index}" data-label="${c.label}">${c.label}</option>`),
+    ...dslrs.map((d) => `<option value="${d.value}">${d.label}</option>`),
+  ].join("");
+
+  if (s.camera_mode === "DIGICAMCONTROL" && dslrs.length) {
+    camSelect.value = "DIGICAMCONTROL";
+  } else {
+    const savedLabel = (s.webcam_label || "").toLowerCase();
+    const matchedOpt =
+      Array.from(camSelect.options).find((o) => savedLabel && (o.dataset.label || "").toLowerCase() === savedLabel) ||
+      Array.from(camSelect.options).find((o) => savedLabel && (o.dataset.label || "").toLowerCase().includes(savedLabel));
+    camSelect.value = matchedOpt ? matchedOpt.value : `WEBCAM:${s.webcam_index ?? 0}`;
+  }
+
+  camSelect.onchange = () => {
+    if (camSelect.value === "DIGICAMCONTROL") {
+      el("cfgCameraMode").value = "DIGICAMCONTROL";
+    } else if (camSelect.value.startsWith("WEBCAM:")) {
+      el("cfgCameraMode").value = "WEBCAM";
+    }
+  };
+  el("cfgDigicamUrl").value = s.digicam_url;
+  el("cfgCountdown").value = s.countdown_seconds;
+  el("cfgExtraShots").value = s.extra_shots;
+  el("cfgAutoProceed").value = s.auto_proceed_seconds ?? 120;
+  el("cfgPrintSim").value = String(Boolean(s.print_simulation));
+
+  const prtSelect = el("cfgPrinterName");
+  prtSelect.innerHTML = "";
+  (data.printers || ["SIMULATION"]).forEach((p) => {
+    const opt = document.createElement("option");
+    opt.value = p;
+    opt.textContent = p;
+    prtSelect.appendChild(opt);
+  });
+  prtSelect.value = s.printer_name || "SIMULATION";
+
+  el("lastOutputLabel").textContent = data.last_output ? `Output terakhir: ${data.last_output}` : "Belum ada output.";
+  el("cfgGdriveEnabled").value = String(s.gdrive_enabled !== false);
+  el("cfgGdriveFolder").value = s.gdrive_root_folder || "Ombra_PhotoBox_Sessions";
+  const gd = data.gdrive_status || {};
+  el("gdriveStatusBadge").innerHTML = `<span class="${gd.connected ? "badge-ok" : "badge-warn"}">${gd.message || "Belum terhubung"}</span>`;
+  renderExistingFrames(data.frames || []);
+  renderSlotRows();
+}
+
+async function saveSettings() {
+  const payload = {
+    app_name: el("cfgAppName").value.trim() || "PhotoBox Studio",
+    branch_name: el("cfgBranchName").value.trim() || "Cabang Utama",
+    hero_eyebrow: el("cfgHeroEyebrow").value.trim(),
+    hero_title: el("cfgHeroTitle").value.trim(),
+    hero_highlight: el("cfgHeroHighlight").value.trim(),
+    hero_desc: el("cfgHeroDesc").value.trim(),
+    trigger_mode: el("cfgTriggerMode").value,
+    rfid_validation_mode: el("cfgRfidMode").value,
+    camera_mode: el("cfgCameraMode").value,
+    webcam_index: el("cfgWebcamIndex").value.startsWith("WEBCAM:") ? Number(el("cfgWebcamIndex").value.split(":")[1]) : 0,
+    webcam_label: el("cfgWebcamIndex").selectedOptions[0]?.dataset?.label || "",
+    digicam_url: el("cfgDigicamUrl").value.trim(),
+    countdown_seconds: Number(el("cfgCountdown").value),
+    extra_shots: Number(el("cfgExtraShots").value),
+    auto_proceed_seconds: Number(el("cfgAutoProceed").value || 120),
+    printer_name: el("cfgPrinterName").value,
+    print_simulation: el("cfgPrintSim").value === "true",
+    gdrive_enabled: el("cfgGdriveEnabled").value === "true",
+    gdrive_root_folder: el("cfgGdriveFolder").value.trim() || "Ombra_PhotoBox_Sessions",
+  };
+  const newPin = el("cfgNewPin").value.trim();
+  if (newPin) payload.admin_pin = newPin;
+  const res = await fetch("/api/admin/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  showToast(data.ok ? "Pengaturan disimpan" : "Gagal menyimpan");
+}
+
+async function loadRfidCards() {
+  const res = await fetch("/api/admin/rfid");
+  const data = await res.json();
+  const list = el("rfidList");
+  list.innerHTML = (data.cards || [])
+    .map(
+      (c) => `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--border);font-size:13px;">
+        <div><strong>${c.uid}</strong> — ${c.label}</div>
+        <button class="btn btn-danger btn-sm" data-uid="${c.uid}">Hapus</button>
+      </div>`
+    )
+    .join("");
+
+  list.querySelectorAll("[data-uid]").forEach((btn) => {
+    btn.onclick = async () => {
+      await fetch("/api/admin/rfid", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ uid: btn.dataset.uid }),
+      });
+      loadRfidCards();
+      showToast(`Kartu ${btn.dataset.uid} dihapus`);
+    };
+  });
+}
+
+/* Bindings */
+el("btnLogin").onclick = login;
+el("pinInput").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
+el("btnScanDevices").onclick = loadDevices;
+el("btnRefreshHistory").onclick = loadHistory;
+el("btnSaveSettings").onclick = saveSettings;
+el("btnSavePrinter").onclick = saveSettings;
+el("btnSaveGdrive").onclick = saveSettings;
+el("btnConnectGdrive").onclick = async () => {
+  showToast("Membuka login Google di browser...");
+  const res = await fetch("/api/admin/gdrive/connect", { method: "POST" });
+  const data = await res.json();
+  showToast(data.message || data.error || "Selesai");
+  loadAdminData();
+};
+
+el("frameFileInput").onchange = (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async (ev) => {
+    const img = new Image();
+    img.onload = async () => {
+      builderImgSize = { w: img.naturalWidth, h: img.naturalHeight };
+      builderImgSrc = ev.target.result;
+
+      // Auto-detect white photo boxes from Gemini / custom image
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/admin/frames/detect-slots", { method: "POST", body: fd });
+        const data = await res.json();
+        if (data.ok && data.slots && data.slots.length > 0) {
+          builderSlots = data.slots;
+          el("framePresetSelect").value = "custom";
+          renderSlotRows();
+          renderBuilderPreview();
+          showToast(`Otomatis terdeteksi ${data.slots.length} kotak foto!`);
+          return;
+        }
+      } catch (_) {}
+
+      applyFramePreset(el("framePresetSelect").value, builderImgSize.w, builderImgSize.h);
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+};
+
+el("framePresetSelect").onchange = () => {
+  applyFramePreset(el("framePresetSelect").value, builderImgSize.w, builderImgSize.h);
+};
+
+el("btnAddSlotRow").onclick = () => {
+  builderSlots.push({ x: 50, y: 50, w: 300, h: 300 });
+  renderSlotRows();
+  renderBuilderPreview();
+};
+
+el("btnUploadFrame").onclick = async () => {
+  const file = el("frameFileInput").files[0];
+  if (!file) return showToast("Pilih file PNG terlebih dahulu");
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("name", el("frameNameInput").value.trim() || file.name);
+  fd.append("slots", JSON.stringify(builderSlots));
+  fd.append("auto_cutout", el("frameAutoCutout").checked ? "true" : "false");
+  const res = await fetch("/api/admin/frames", { method: "POST", body: fd });
+  const data = await res.json();
+  if (data.ok) {
+    renderExistingFrames(data.frames);
+    showToast("Bingkai baru disimpan");
+  } else {
+    showToast(data.error || "Gagal menyimpan bingkai");
+  }
+};
+
+el("btnTestCapture").onclick = async () => {
+  const mode = el("cfgCameraMode").value;
+  if (mode === "WEBCAM" && navigator.mediaDevices?.getUserMedia) {
+    try {
+      let stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams = devices.filter((d) => d.kind === "videoinput");
+      const selOpt = el("cfgWebcamIndex").selectedOptions[0];
+      const targetLabel = (selOpt?.dataset?.label || "").toLowerCase();
+      const targetIdx = Number((el("cfgWebcamIndex").value.split(":")[1]) || 0);
+      const matched =
+        (targetLabel && cams.find((d) => d.label.toLowerCase() === targetLabel)) ||
+        (targetLabel && cams.find((d) => d.label.toLowerCase().includes(targetLabel))) ||
+        cams[targetIdx] ||
+        cams[0];
+      if (matched?.deviceId) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { deviceId: { exact: matched.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+      }
+      const video = document.createElement("video");
+      video.srcObject = stream;
+      video.muted = true;
+      await video.play();
+      await new Promise((r) => setTimeout(r, 450));
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth || 1280;
+      canvas.height = video.videoHeight || 720;
+      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+      stream.getTracks().forEach((t) => t.stop());
+      const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.95));
+      const fd = new FormData();
+      fd.append("file", blob, "admin_test.jpg");
+      fd.append("session_id", "ADMIN-TEST");
+      fd.append("shot_index", "1");
+      const up = await fetch("/api/camera/upload", { method: "POST", body: fd });
+      const data = await up.json();
+      if (data.ok) {
+        el("testCaptureImg").src = data.url;
+        el("testCaptureImg").classList.remove("hidden");
+        showToast(`Test capture berhasil (${matched?.label || "Webcam"})`);
+      }
+      return;
+    } catch (err) {
+      showToast("Gagal akses kamera browser: " + err.message);
+      return;
+    }
+  }
+
+  const res = await fetch("/api/camera/capture", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session_id: "ADMIN-TEST", shot_index: 1 }),
+  });
+  const data = await res.json();
+  if (data.ok) {
+    el("testCaptureImg").src = data.url;
+    el("testCaptureImg").classList.remove("hidden");
+    showToast("Test capture berhasil");
+  } else {
+    showToast(data.error || "Test capture gagal");
+  }
+};
+
+el("btnAddRfid").onclick = async () => {
+  const uid = el("newRfidUid").value.trim();
+  const label = el("newRfidLabel").value.trim();
+  if (!uid) return showToast("UID wajib diisi");
+  const res = await fetch("/api/admin/rfid", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ uid, label }),
+  });
+  const data = await res.json();
+  if (!res.ok) return showToast(data.error || "Gagal menambah kartu");
+  el("newRfidUid").value = "";
+  el("newRfidLabel").value = "";
+  loadRfidCards();
+  showToast("Kartu RFID didaftarkan");
+};
+
+el("btnReprintLast").onclick = async () => {
+  const res = await fetch("/api/admin/reprint", { method: "POST" });
+  const data = await res.json();
+  showToast(data.ok ? `Reprint: ${data.file}` : data.error || "Gagal reprint");
+};
+
+el("btnStartDigicam").onclick = async () => {
+  const res = await fetch("/api/admin/camera/start-digicam", { method: "POST" });
+  const data = await res.json();
+  showToast(data.message || (data.ok ? "digiCamControl dijalankan" : "Gagal"));
+};
