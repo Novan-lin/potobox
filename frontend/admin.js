@@ -36,7 +36,7 @@ async function login() {
   if (!res.ok) return showToast("PIN Admin salah");
   el("pinGate").classList.add("hidden");
   el("adminDashboard").classList.remove("hidden");
-  await Promise.all([loadDevices(), loadHistory(), loadAdminData(), loadRfidCards()]);
+  await Promise.all([loadDevices(), loadHistory(), loadAdminData(), loadRfidCards(), loadVouchers()]);
 }
 
 /* 1. Devices & Ports */
@@ -309,6 +309,8 @@ async function loadAdminData() {
   el("lastOutputLabel").textContent = data.last_output ? `Output terakhir: ${data.last_output}` : "Belum ada output.";
   el("cfgGdriveEnabled").value = String(s.gdrive_enabled !== false);
   el("cfgGdriveFolder").value = s.gdrive_root_folder || "Ombra_PhotoBox_Sessions";
+  el("cfgVoucherRequired").value = String(s.voucher_required !== false);
+  el("cfgUniversalCode").value = s.universal_voucher_code || "ombra#123";
   const gd = data.gdrive_status || {};
   el("gdriveStatusBadge").innerHTML = `<span class="${gd.connected ? "badge-ok" : "badge-warn"}">${gd.message || "Belum terhubung"}</span>`;
   renderExistingFrames(data.frames || []);
@@ -336,6 +338,8 @@ async function saveSettings() {
     print_simulation: el("cfgPrintSim").value === "true",
     gdrive_enabled: el("cfgGdriveEnabled").value === "true",
     gdrive_root_folder: el("cfgGdriveFolder").value.trim() || "Ombra_PhotoBox_Sessions",
+    voucher_required: el("cfgVoucherRequired").value === "true",
+    universal_voucher_code: el("cfgUniversalCode").value.trim() || "ombra#123",
   };
   const newPin = el("cfgNewPin").value.trim();
   if (newPin) payload.admin_pin = newPin;
@@ -539,6 +543,72 @@ el("btnReprintLast").onclick = async () => {
   const res = await fetch("/api/admin/reprint", { method: "POST" });
   const data = await res.json();
   showToast(data.ok ? `Reprint: ${data.file}` : data.error || "Gagal reprint");
+};
+
+let cachedVouchers = [];
+async function loadVouchers() {
+  const res = await fetch("/api/admin/vouchers");
+  const data = await res.json();
+  cachedVouchers = data.vouchers || [];
+  const st = data.stats || { total: 0, available: 0, used: 0 };
+  el("voucherStatsText").textContent = `Total: ${st.total} · Tersedia: ${st.available} · Terpakai: ${st.used}`;
+  renderVouchersTable();
+}
+
+function renderVouchersTable() {
+  const filter = el("voucherFilterSelect").value;
+  const rows = cachedVouchers.filter((v) => {
+    if (filter === "available") return !v.used;
+    if (filter === "used") return Boolean(v.used);
+    return true;
+  });
+  const body = el("vouchersBody");
+  body.innerHTML = rows.length
+    ? rows
+        .map(
+          (v) => `
+      <tr>
+        <td><strong style="letter-spacing:0.06em;">${v.code}</strong></td>
+        <td><span class="${v.used ? "badge-warn" : "badge-ok"}">${v.used ? "Terpakai" : "Tersedia"}</span></td>
+        <td style="font-size:12px;color:var(--ink-muted);">${v.used_at ? `${new Date(v.used_at).toLocaleString("id-ID")} (${v.session_id || "-"})` : "-"}</td>
+        <td><button class="btn btn-danger btn-sm" data-del-voucher="${v.code}">Hapus</button></td>
+      </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="4" style="color:var(--ink-muted);">Tidak ada voucher pada filter ini.</td></tr>`;
+
+  body.querySelectorAll("[data-del-voucher]").forEach((btn) => {
+    btn.onclick = async () => {
+      await fetch(`/api/admin/vouchers/${encodeURIComponent(btn.dataset.delVoucher)}`, { method: "DELETE" });
+      showToast(`Voucher ${btn.dataset.delVoucher} dihapus`);
+      loadVouchers();
+    };
+  });
+}
+
+el("voucherFilterSelect").onchange = renderVouchersTable;
+el("btnSaveVoucherSettings").onclick = saveSettings;
+el("btnGen100Vouchers").onclick = async () => {
+  const res = await fetch("/api/admin/vouchers/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ count: 100 }),
+  });
+  const data = await res.json();
+  if (data.ok) {
+    showToast(`Berhasil menambah ${data.added_count} voucher baru`);
+    loadVouchers();
+  }
+};
+el("btnCopyAvailableVouchers").onclick = async () => {
+  const avail = cachedVouchers.filter((v) => !v.used).map((v) => v.code);
+  if (!avail.length) return showToast("Tidak ada voucher tersedia");
+  try {
+    await navigator.clipboard.writeText(avail.join("\n"));
+    showToast(`${avail.length} kode voucher tersalin ke clipboard`);
+  } catch (_) {
+    showToast("Gunakan tombol Download .txt");
+  }
 };
 
 el("btnStartDigicam").onclick = async () => {

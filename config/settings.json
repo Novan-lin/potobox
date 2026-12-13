@@ -23,5 +23,7 @@
   "archive_retention_days": 30,
   "gdrive_enabled": true,
   "gdrive_root_folder": "Ombra_PhotoBox_Sessions",
+  "voucher_required": true,
+  "universal_voucher_code": "ombra#123",
   "webcam_label": "Integrated Camera (04f2:b7ec)"
 }

@@ -46,6 +46,7 @@
         <button class="tab-btn active" data-tab="tabDevices">Perangkat &amp; Port</button>
         <button class="tab-btn" data-tab="tabHistory">Jejak &amp; Riwayat Foto</button>
         <button class="tab-btn" data-tab="tabFrames">Kelola &amp; Tambah Bingkai</button>
+        <button class="tab-btn" data-tab="tabVouchers">Voucher &amp; Kode Akses</button>
         <button class="tab-btn" data-tab="tabSettings">Pengaturan &amp; RFID</button>
       </nav>
 
@@ -146,6 +147,55 @@
             </div>
             <h4 style="font-size: 13.5px; margin-bottom: 8px; color: var(--ink-muted);">Bingkai Aktif</h4>
             <div id="existingFramesList"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3B: VOUCHERS & ACCESS CODES -->
+      <div id="tabVouchers" class="tab-panel hidden">
+        <div class="admin-grid" style="grid-template-columns: 0.85fr 1.15fr;">
+          <div class="card-subtle">
+            <h3 style="font-size: 16px; margin-bottom: 14px;">Pengaturan Kode Akses</h3>
+            <div class="field">
+              <label>Wajibkan Kode Voucher Sebelum Mulai Foto</label>
+              <select id="cfgVoucherRequired">
+                <option value="true">Aktif (Wajib masukkan kode)</option>
+                <option value="false">Nonaktif (Langsung masuk kamera)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Kode Universal (Bisa dipakai berkali-kali)</label>
+              <input id="cfgUniversalCode" type="text" placeholder="ombra#123" />
+            </div>
+            <button id="btnSaveVoucherSettings" class="btn btn-primary" style="margin-bottom: 18px;">Simpan Pengaturan Voucher</button>
+
+            <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+            <h4 style="font-size: 14px; margin-bottom: 10px;">Buat Voucher Sekali Pakai</h4>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button id="btnGen100Vouchers" class="btn btn-secondary btn-sm" type="button">+ Generate 100 Voucher</button>
+              <button id="btnCopyAvailableVouchers" class="btn btn-secondary btn-sm" type="button">Salin Voucher Tersedia</button>
+              <a href="/api/admin/vouchers/export" class="btn btn-secondary btn-sm" style="text-decoration:none;">Download .txt</a>
+            </div>
+          </div>
+
+          <div class="card-subtle">
+            <div class="section-header" style="margin-bottom: 12px;">
+              <div>
+                <h3 style="font-size: 16px;">Daftar Voucher Sekali Pakai</h3>
+                <p id="voucherStatsText" class="section-sub">Memuat...</p>
+              </div>
+              <select id="voucherFilterSelect" style="padding:7px 10px;border-radius:10px;border:1px solid var(--border-strong);font-size:12.5px;">
+                <option value="available">Tersedia Saja</option>
+                <option value="used">Sudah Terpakai</option>
+                <option value="all">Semua</option>
+              </select>
+            </div>
+            <div style="max-height: 360px; overflow-y: auto;">
+              <table class="data-table">
+                <thead><tr><th>Kode</th><th>Status</th><th>Waktu Pakai / Sesi</th><th>Aksi</th></tr></thead>
+                <tbody id="vouchersBody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>

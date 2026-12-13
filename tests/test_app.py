@@ -139,6 +139,44 @@ class PhotoBoxTestCase(unittest.TestCase):
         self.assertEqual(res_qr.status_code, 200)
         self.assertTrue(res_qr.get_json()["ok"])
 
+    def test_voucher_universal_and_one_time(self) -> None:
+        # 1. Universal code works repeatedly
+        res_uni1 = self.client.post("/api/voucher/validate", json={"code": "ombra#123", "session_id": "S1"})
+        self.assertEqual(res_uni1.status_code, 200)
+        self.assertEqual(res_uni1.get_json()["type"], "UNIVERSAL")
+
+        res_uni2 = self.client.post("/api/voucher/validate", json={"code": "OMBRA#123", "session_id": "S2"})
+        self.assertEqual(res_uni2.status_code, 200)
+
+        # 2. Invalid code fails
+        res_bad = self.client.post("/api/voucher/validate", json={"code": "INVALID99", "session_id": "S3"})
+        self.assertEqual(res_bad.status_code, 403)
+
+        # 3. 100 one-time vouchers exist and one can be redeemed once only
+        res_list = self.client.get("/api/admin/vouchers")
+        self.assertEqual(res_list.status_code, 200)
+        vouchers = res_list.get_json()["vouchers"]
+        self.assertGreaterEqual(len(vouchers), 100)
+        unused = next(v["code"] for v in vouchers if not v["used"])
+
+        res_ok = self.client.post("/api/voucher/validate", json={"code": unused, "session_id": "S4"})
+        self.assertEqual(res_ok.status_code, 200)
+        self.assertEqual(res_ok.get_json()["type"], "ONE_TIME")
+
+        # Second attempt with same one-time code must fail
+        res_reuse = self.client.post("/api/voucher/validate", json={"code": unused, "session_id": "S5"})
+        self.assertEqual(res_reuse.status_code, 403)
+
+        # Restore unused state in vouchers.json for clean workspace
+        from services.voucher_service import _load_vouchers, _save_vouchers
+        all_v = _load_vouchers()
+        for v in all_v:
+            if v["code"] == unused:
+                v["used"] = False
+                v["used_at"] = None
+                v["session_id"] = None
+        _save_vouchers(all_v)
+
 
 if __name__ == "__main__":
     unittest.main()

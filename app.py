@@ -52,6 +52,12 @@ from services.gdrive_service import (
 )
 from services.image_service import VALID_FILTERS, compose_print_image, detect_white_slots, generate_filtered_preview
 from services.print_service import check_printer_health, list_printers, print_image
+from services.voucher_service import (
+    delete_voucher,
+    generate_vouchers,
+    get_vouchers_summary,
+    validate_and_redeem_voucher,
+)
 
 ensure_directories()
 
@@ -154,6 +160,7 @@ def api_config() -> Response:
         "default_copies": settings["default_copies"],
         "max_copies": settings["max_copies"],
         "gdrive_enabled": settings.get("gdrive_enabled", True),
+        "voucher_required": settings.get("voucher_required", True),
     }
     return jsonify({"settings": public_settings, "frames": frames})
 
@@ -191,6 +198,16 @@ def api_trigger_validate() -> tuple[Response, int] | Response:
     archive_old_captures(int(settings.get("archive_retention_days", 30)))
     session_id = f"SES-{datetime.now().strftime('%H%M%S')}-{uuid.uuid4().hex[:4].upper()}"
     return jsonify({"ok": True, "session_id": session_id, "method": method})
+
+
+@app.route("/api/voucher/validate", methods=["POST"])
+def api_voucher_validate() -> tuple[Response, int] | Response:
+    payload: dict[str, Any] = request.get_json(silent=True) or {}
+    code = str(payload.get("code", "")).strip()
+    session_id = str(payload.get("session_id", "")).strip()
+    settings = load_settings()
+    result = validate_and_redeem_voucher(code, session_id=session_id, settings=settings)
+    return jsonify(result), (200 if result.get("ok") else 403)
 
 
 @app.route("/api/camera/liveview", methods=["GET"])
@@ -372,6 +389,38 @@ def api_admin_gdrive_status() -> Response:
 def api_admin_gdrive_connect() -> tuple[Response, int] | Response:
     res = connect_gdrive()
     return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/admin/vouchers", methods=["GET"])
+def api_admin_vouchers() -> Response:
+    return jsonify({"ok": True, **get_vouchers_summary()})
+
+
+@app.route("/api/admin/vouchers/generate", methods=["POST"])
+def api_admin_vouchers_generate() -> Response:
+    payload: dict[str, Any] = request.get_json(silent=True) or {}
+    count = max(1, min(500, int(payload.get("count", 100))))
+    added = generate_vouchers(count)
+    return jsonify({"ok": True, "added_count": len(added), **get_vouchers_summary()})
+
+
+@app.route("/api/admin/vouchers/<code>", methods=["DELETE"])
+def api_admin_vouchers_delete(code: str) -> tuple[Response, int] | Response:
+    if not delete_voucher(code):
+        return jsonify({"ok": False, "error": "Voucher tidak ditemukan."}), 404
+    return jsonify({"ok": True, **get_vouchers_summary()})
+
+
+@app.route("/api/admin/vouchers/export", methods=["GET"])
+def api_admin_vouchers_export() -> Response:
+    summary = get_vouchers_summary()
+    available = [v["code"] for v in summary["vouchers"] if not v.get("used")]
+    text = "\n".join(available)
+    return Response(
+        text,
+        mimetype="text/plain",
+        headers={"Content-Disposition": "attachment; filename=vouchers_tersedia.txt"},
+    )
 
 
 @app.route("/api/admin/camera/start-digicam", methods=["POST"])

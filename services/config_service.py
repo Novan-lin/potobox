@@ -79,6 +79,8 @@ def load_settings() -> dict[str, Any]:
         "archive_retention_days": 30,
         "gdrive_enabled": True,
         "gdrive_root_folder": "Ombra_PhotoBox_Sessions",
+        "voucher_required": True,
+        "universal_voucher_code": "ombra#123",
     }
     data = _read_json(SETTINGS_PATH, {})
     return {**defaults, **data}

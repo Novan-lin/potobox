@@ -82,6 +82,29 @@
       </div>
     </section>
 
+    <!-- STATE 1B: VOUCHER / ACCESS CODE GATE -->
+    <section id="screenVoucher" class="screen hidden">
+      <div class="card voucher-card">
+        <div class="eyebrow" style="justify-content:center;">Verifikasi Sesi</div>
+        <h2 class="section-title" style="margin-bottom:6px;">Masukkan Kode Voucher</h2>
+        <p class="section-sub">Ketik lewat keyboard atau ketuk tombol layar sentuh di bawah ini</p>
+
+        <div class="voucher-input-wrap">
+          <input id="voucherInput" class="voucher-input" type="text" maxlength="24" autocomplete="off" placeholder="Kode Voucher" />
+        </div>
+        <div id="voucherError" class="voucher-error"></div>
+
+        <div id="touchKeyboard" class="touch-keyboard"></div>
+
+        <div style="display:flex; justify-content:center; gap:12px; margin-top:18px;">
+          <button id="btnCancelVoucher" type="button" class="btn btn-secondary">Batal</button>
+          <button id="btnSubmitVoucher" type="button" class="btn btn-primary" style="padding:14px 36px; font-size:16px;">
+            Verifikasi &amp; Mulai Foto
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- STATE 2: FRAME SELECTION -->
     <section id="screenFrame" class="screen hidden">
       <div class="card">

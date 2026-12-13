@@ -44,6 +44,7 @@ function switchScreen(screenState) {
   state.current = screenState;
   const map = {
     STANDBY_SCREEN: "screenStandby",
+    VOUCHER_GATE: "screenVoucher",
     FRAME_SELECTION: "screenFrame",
     CAPTURE_SESSION: "screenCapture",
     PHOTO_SELECTION_EDIT: "screenEdit",
@@ -163,6 +164,11 @@ async function startSession(method, uid = "") {
     }
     const totalSessionSec = Number(state.settings.auto_proceed_seconds || 120);
     state.sessionDeadline = Date.now() + totalSessionSec * 1000;
+
+    if (state.settings.voucher_required !== false) {
+      openVoucherGate();
+      return;
+    }
     await runCaptureSession();
   } catch (err) {
     showToast("Koneksi ke server lokal gagal");
@@ -714,8 +720,86 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+function openVoucherGate() {
+  el("voucherInput").value = "";
+  el("voucherError").textContent = "";
+  renderTouchKeyboard();
+  switchScreen("VOUCHER_GATE");
+  setTimeout(() => el("voucherInput").focus(), 80);
+}
+
+function renderTouchKeyboard() {
+  const container = el("touchKeyboard");
+  if (!container || container.childElementCount > 0) return;
+  const rows = [
+    ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+    ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
+    ["A", "S", "D", "F", "G", "H", "J", "K", "L", "#"],
+    ["Z", "X", "C", "V", "B", "N", "M", "-", "⌫", "Clear"],
+  ];
+  rows.forEach((row) => {
+    const rowDiv = document.createElement("div");
+    rowDiv.className = "kb-row";
+    row.forEach((key) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `kb-key ${key === "⌫" || key === "Clear" ? "wide" : ""}`;
+      btn.textContent = key;
+      btn.onclick = () => {
+        const inp = el("voucherInput");
+        el("voucherError").textContent = "";
+        if (key === "⌫") {
+          inp.value = inp.value.slice(0, -1);
+        } else if (key === "Clear") {
+          inp.value = "";
+        } else {
+          inp.value += key;
+        }
+        inp.focus();
+      };
+      rowDiv.appendChild(btn);
+    });
+    container.appendChild(rowDiv);
+  });
+}
+
+async function submitVoucherCode() {
+  const code = el("voucherInput").value.trim();
+  if (!code) {
+    el("voucherError").textContent = "Masukkan kode voucher terlebih dahulu.";
+    return;
+  }
+  el("voucherError").textContent = "";
+  try {
+    const res = await fetch("/api/voucher/validate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, session_id: state.sessionId }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      el("voucherError").textContent = data.error || "Kode voucher tidak valid.";
+      return;
+    }
+    // Reset 120s session timer right as capture begins after valid voucher
+    const totalSessionSec = Number(state.settings.auto_proceed_seconds || 120);
+    state.sessionDeadline = Date.now() + totalSessionSec * 1000;
+    await runCaptureSession();
+  } catch (_) {
+    el("voucherError").textContent = "Gagal menghubungi server lokal.";
+  }
+}
+
 /* UI Event Bindings */
 el("btnStartManual").onclick = () => startSession("MANUAL");
+el("btnCancelVoucher").onclick = () => switchScreen("STANDBY_SCREEN");
+el("btnSubmitVoucher").onclick = () => submitVoucherCode();
+el("voucherInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    submitVoucherCode();
+  }
+});
 el("btnBackToStandby").onclick = () => switchScreen("STANDBY_SCREEN");
 el("btnConfirmFrame").onclick = () => runCaptureSession();
 el("btnBackFromEdit").onclick = () => {
