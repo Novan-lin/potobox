@@ -103,7 +103,7 @@
 
       <!-- TAB 3: CUSTOM FRAMES -->
       <div id="tabFrames" class="tab-panel hidden">
-        <div class="admin-grid" style="grid-template-columns: 1.05fr 0.95fr;">
+        <div class="admin-grid">
           <div class="card-subtle">
             <h3 style="font-size: 16px; margin-bottom: 14px;">Tambah Bingkai Sendiri (PNG / JPG / WebP)</h3>
             <div class="field">
@@ -114,7 +114,7 @@
               <input id="frameAutoCutout" type="checkbox" checked />
               Otomatis buat kotak slot menjadi transparan (untuk file JPG/Gemini)
             </label>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="field-row">
               <div class="field">
                 <label>Nama Bingkai</label>
                 <input id="frameNameInput" type="text" placeholder="Misal: Wisuda Hijau 2026" />
@@ -154,7 +154,7 @@
 
       <!-- TAB 3B: VOUCHERS & ACCESS CODES -->
       <div id="tabVouchers" class="tab-panel hidden">
-        <div class="admin-grid" style="grid-template-columns: 0.85fr 1.15fr;">
+        <div class="admin-grid">
           <div class="card-subtle">
             <h3 style="font-size: 16px; margin-bottom: 14px;">Pengaturan Kode Akses</h3>
             <div class="field">
@@ -205,8 +205,8 @@
       <div id="tabSettings" class="tab-panel hidden">
         <div class="admin-grid">
           <div class="card-subtle">
-            <h3 style="font-size: 16px; margin-bottom: 14px;">Identitas Cabang, Trigger &amp; Kamera</h3>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <h3 style="font-size: 16px; margin-bottom: 14px;">Identitas Studio &amp; Beranda</h3>
+            <div class="field-row">
               <div class="field">
                 <label>Nama Studio</label>
                 <input id="cfgAppName" type="text" placeholder="PhotoBox Studio" />
@@ -217,6 +217,15 @@
               </div>
             </div>
             <div class="field">
+              <label for="cfgBranchTagline">Teks setelah nama cabang</label>
+              <input id="cfgBranchTagline" type="text" maxlength="60" placeholder="Kosongkan untuk menyembunyikan" />
+              <small>Hanya teks di beranda. Resolusi cetak tetap 300 DPI.</small>
+            </div>
+            <div class="card-subtle brand-preview">
+              <div class="brand-title" id="previewName"></div>
+              <div class="brand-sub" id="previewSubtitle"></div>
+            </div>
+            <div class="field">
               <label>Ganti PIN Admin (kosongkan jika tidak diubah)</label>
               <input id="cfgNewPin" type="password" maxlength="8" placeholder="••••" />
             </div>
@@ -224,7 +233,7 @@
               <label>Label Kecil Beranda (Eyebrow)</label>
               <input id="cfgHeroEyebrow" type="text" placeholder="Self-Service Photo Studio" />
             </div>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="field-row">
               <div class="field">
                 <label>Judul Utama Beranda</label>
                 <input id="cfgHeroTitle" type="text" placeholder="Studio Foto Instan dengan Hasil" />
@@ -238,6 +247,10 @@
               <label>Deskripsi Beranda</label>
               <input id="cfgHeroDesc" type="text" />
             </div>
+            <button id="btnSaveBrand" class="btn btn-primary">Simpan Tampilan</button>
+          </div>
+          <div class="card-subtle">
+            <h3 style="font-size: 16px; margin-bottom: 14px;">Trigger, Kamera &amp; Waktu</h3>
             <div class="field">
               <label>Trigger Mode</label>
               <select id="cfgTriggerMode">
@@ -269,7 +282,7 @@
               <label>URL digiCamControl</label>
               <input id="cfgDigicamUrl" type="text" />
             </div>
-            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+            <div class="field-row">
               <div class="field"><label>Countdown (detik)</label><input id="cfgCountdown" type="number" min="1" max="15" /></div>
               <div class="field"><label>Ekstra Jepretan</label><input id="cfgExtraShots" type="number" min="0" max="5" /></div>
               <div class="field"><label>Timeout Edit (detik)</label><input id="cfgAutoProceed" type="number" min="15" max="300" /></div>
@@ -295,7 +308,7 @@
                 <option value="false">Nonaktif (Cetak langsung ke Printer)</option>
               </select>
             </div>
-            <div style="display: flex; gap: 10px; margin-bottom: 14px;">
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
               <button id="btnSavePrinter" class="btn btn-primary">Simpan Printer</button>
               <button id="btnReprintLast" class="btn btn-secondary">Reprint Terakhir</button>
             </div>

@@ -104,22 +104,21 @@ async function loadDevices() {
   const camBody = el("usbCamerasBody");
   const usbList = cam.usb_devices || [];
   camBody.innerHTML = usbList.length
-    ? usbList.map((d) => `<tr><td>${d.name}</td><td>${d.class}</td><td><span class="badge-ok">${d.status}</span></td></tr>`).join("")
+    ? usbList.map((d) => `<tr><td>${d.name}</td><td>${d.class}</td><td><span class="${d.status === "OK" ? "badge-ok" : "badge-warn"}">${d.status}</span></td></tr>`).join("")
     : `<tr><td colspan="3" style="color:var(--ink-muted);">Tidak ada kamera USB/WPD terdeteksi (gunakan Mode MOCK atau colokkan DSLR via USB)</td></tr>`;
 
   const prtBody = el("printersBody");
   const prtList = data.printers || [];
   prtBody.innerHTML = prtList.length
-    ? prtList.map((p) => `<tr><td>${p.name}</td><td><code>${p.port}</code></td><td><span class="badge-ok">${p.status}</span></td></tr>`).join("")
+    ? prtList.map((p) => `<tr><td>${p.name}</td><td><code>${p.port}</code></td><td><span class="${p.ok ? "badge-ok" : "badge-warn"}">${p.status}</span></td></tr>`).join("")
     : `<tr><td colspan="3" style="color:var(--ink-muted);">Tidak ada printer terpasang di Windows</td></tr>`;
 
   // Sinkronkan juga dropdown Target Printer di tab Pengaturan
   const prtSelect = el("cfgPrinterName");
-  if (prtSelect && prtList.length) {
+  if (prtSelect) {
     const prevVal = prtSelect.value;
     const names = ["SIMULATION", ...prtList.map((p) => p.name).filter(Boolean)];
-    prtSelect.innerHTML = names.map((n) => `<option value="${n}">${n}</option>`).join("");
-    if (names.includes(prevVal)) prtSelect.value = prevVal;
+    fillPrinters(names, prevVal);
   }
 
   const serBody = el("serialPortsBody");
@@ -281,13 +280,33 @@ function renderExistingFrames(frames) {
 }
 
 /* 4. Settings & RFID */
+function fillPrinters(names, selected) {
+  const select = el("cfgPrinterName");
+  select.replaceChildren(...names.map((name) => new Option(name, name)));
+  if (selected && !names.includes(selected)) {
+    select.add(new Option(selected + " (tidak terdeteksi)", selected));
+  }
+  select.value = selected || "SIMULATION";
+}
+
+function previewBrand() {
+  const branch = el("cfgBranchName").value.trim() || "Cabang Utama";
+  const tagline = el("cfgBranchTagline").value.trim();
+  el("previewName").textContent = el("cfgAppName").value.trim() || "PhotoBox Studio";
+  el("previewSubtitle").textContent = [branch, tagline].filter(Boolean).join(" · ");
+}
+
+let initialSettings;
 async function loadAdminData() {
+  initialSettings = null;
   const res = await fetch("/api/admin/settings");
   const data = await res.json();
   const s = data.settings;
 
   el("cfgAppName").value = s.app_name || "PhotoBox Studio";
   el("cfgBranchName").value = s.branch_name || "Cabang Utama";
+  el("cfgBranchTagline").value = s.branch_tagline ?? "300 DPI Offline";
+  previewBrand();
   el("cfgHeroEyebrow").value = s.hero_eyebrow || "";
   el("cfgHeroTitle").value = s.hero_title || "";
   el("cfgHeroHighlight").value = s.hero_highlight || "";
@@ -345,15 +364,7 @@ async function loadAdminData() {
   el("cfgAutoProceed").value = s.auto_proceed_seconds ?? 120;
   el("cfgPrintSim").value = String(Boolean(s.print_simulation));
 
-  const prtSelect = el("cfgPrinterName");
-  prtSelect.innerHTML = "";
-  (data.printers || ["SIMULATION"]).forEach((p) => {
-    const opt = document.createElement("option");
-    opt.value = p;
-    opt.textContent = p;
-    prtSelect.appendChild(opt);
-  });
-  prtSelect.value = s.printer_name || "SIMULATION";
+  fillPrinters(data.printers || ["SIMULATION"], s.printer_name);
 
   el("lastOutputLabel").textContent = data.last_output ? `Output terakhir: ${data.last_output}` : "Belum ada output.";
   el("cfgGdriveEnabled").value = String(s.gdrive_enabled !== false);
@@ -362,14 +373,16 @@ async function loadAdminData() {
   el("cfgUniversalCode").value = s.universal_voucher_code || "ombra#123";
   const gd = data.gdrive_status || {};
   el("gdriveStatusBadge").innerHTML = `<span class="${gd.connected ? "badge-ok" : "badge-warn"}">${gd.message || "Belum terhubung"}</span>`;
+  initialSettings = readSettings();
   renderExistingFrames(data.frames || []);
   renderSlotRows();
 }
 
-async function saveSettings() {
-  const payload = {
+function readSettings() {
+  return {
     app_name: el("cfgAppName").value.trim() || "PhotoBox Studio",
     branch_name: el("cfgBranchName").value.trim() || "Cabang Utama",
+    branch_tagline: el("cfgBranchTagline").value.trim(),
     hero_eyebrow: el("cfgHeroEyebrow").value.trim(),
     hero_title: el("cfgHeroTitle").value.trim(),
     hero_highlight: el("cfgHeroHighlight").value.trim(),
@@ -390,15 +403,29 @@ async function saveSettings() {
     voucher_required: el("cfgVoucherRequired").value === "true",
     universal_voucher_code: el("cfgUniversalCode").value.trim() || "ombra#123",
   };
+}
+
+async function saveSettings() {
+  if (!initialSettings) return showToast("Pengaturan belum dimuat");
+  const current = readSettings();
+  const payload = Object.fromEntries(
+    Object.entries(current).filter(([key, value]) => value !== initialSettings[key])
+  );
   const newPin = el("cfgNewPin").value.trim();
   if (newPin) payload.admin_pin = newPin;
-  const res = await fetch("/api/admin/settings", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json();
-  showToast(data.ok ? "Pengaturan disimpan" : "Gagal menyimpan");
+  try {
+    const res = await fetch("/api/admin/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok || !(await res.json()).ok) return showToast("Gagal menyimpan");
+    initialSettings = current;
+    el("cfgNewPin").value = "";
+    showToast("Pengaturan disimpan");
+  } catch (_) {
+    showToast("Gagal menyimpan. Periksa koneksi ke server.");
+  }
 }
 
 async function loadRfidCards() {
@@ -435,6 +462,10 @@ el("pinInput").addEventListener("input", () => { el("pinError").textContent = ""
 el("pinInput").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
 el("btnScanDevices").onclick = loadDevices;
 el("btnRefreshHistory").onclick = loadHistory;
+for (const id of ["cfgAppName", "cfgBranchName", "cfgBranchTagline"]) {
+  el(id).addEventListener("input", previewBrand);
+}
+el("btnSaveBrand").onclick = saveSettings;
 el("btnSaveSettings").onclick = saveSettings;
 el("btnSavePrinter").onclick = saveSettings;
 el("btnSaveGdrive").onclick = saveSettings;

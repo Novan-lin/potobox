@@ -57,17 +57,65 @@ function switchScreen(screenState) {
   el("adminBtn").classList.toggle("hidden", screenState !== "STANDBY_SCREEN");
 }
 
+function showDeviceStatus(id, message, status) {
+  el(id + "StatusText").textContent = (id === "cam" ? "Kamera: " : "Printer: ") + message;
+  el(id + "Dot").className = "dot " + status;
+}
+
+let lastCameraHealth;
+let lastVideoTime = -1;
+let lastProgressAt = 0;
+
+function updateCameraStatus() {
+  const camera = lastCameraHealth;
+  if (!camera) return;
+  if (camera.mode !== "WEBCAM") {
+    // A mock feed or reachable DSLR service does not confirm physical camera readiness.
+    showDeviceStatus("cam", camera.message, camera.ok ? "pending" : "error");
+    return;
+  }
+
+  const track = state.webrtcStream?.getVideoTracks()[0];
+  const video = state.keepAliveVideo;
+  if (!track || track.readyState !== "live" || !track.enabled || track.muted) {
+    const opening = state.webrtcInitPromise || !state.settings.camera_mode;
+    showDeviceStatus("cam", opening ? "Memeriksa" : "Video tidak aktif", opening ? "pending" : "error");
+    return;
+  }
+  const target = (state.settings.webcam_label || "").toLowerCase();
+  if (target && !/^kamera #\d+$/.test(target) && !track.label.toLowerCase().includes(target)) {
+    showDeviceStatus("cam", "Input lain aktif", "pending");
+    return;
+  }
+  if (video && video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    lastProgressAt = performance.now();
+  }
+  const moving = video && video.readyState >= 2 && !video.paused && lastVideoTime > 0
+    && performance.now() - lastProgressAt < 2000;
+  showDeviceStatus("cam", moving ? "Video aktif" : "Menunggu video", moving ? "active" : "pending");
+}
+
+let checkingHealth = false;
 async function fetchHealth() {
+  if (checkingHealth) return;
+  checkingHealth = true;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6000);
   try {
-    const res = await fetch("/api/health");
-    const data = await res.json();
-    el("camStatusText").textContent = `Kamera: ${data.camera.message}`;
-    el("camDot").classList.toggle("error", !data.camera.ok);
-    el("prtStatusText").textContent = `Printer: ${data.printer.message}`;
-    el("prtDot").classList.toggle("error", !data.printer.ok);
+    const res = await fetch("/api/health", { cache: "no-store", signal: controller.signal });
+    if (!res.ok) throw new Error();
+    const { camera, printer } = await res.json();
+    lastCameraHealth = camera;
+    updateCameraStatus();
+    showDeviceStatus("prt", printer.message, printer.mode === "SIMULATION" ? "pending" : printer.ok ? "active" : "error");
   } catch (_) {
-    el("camStatusText").textContent = "Server Offline";
-    el("camDot").classList.add("error");
+    lastCameraHealth = null;
+    showDeviceStatus("cam", "Status tidak tersedia", "error");
+    showDeviceStatus("prt", "Status tidak tersedia", "error");
+  } finally {
+    clearTimeout(timeout);
+    checkingHealth = false;
   }
 }
 
@@ -78,7 +126,7 @@ async function loadConfig() {
   state.frames = data.frames;
   el("appTitle").textContent = state.settings.app_name || "PhotoBox Studio";
   const branch = state.settings.branch_name || "Cabang Utama";
-  el("branchSubtitle").textContent = `${branch} · 300 DPI Offline`;
+  el("branchSubtitle").textContent = [branch, state.settings.branch_tagline ?? "300 DPI Offline"].filter(Boolean).join(" · ");
   el("heroEyebrow").textContent = state.settings.hero_eyebrow || "Self-Service Photo Studio";
   el("heroTitlePrefix").textContent = state.settings.hero_title || "Studio Foto Instan dengan Hasil";
   el("heroTitleHighlight").textContent = state.settings.hero_highlight || "Cetak 300 DPI.";
@@ -846,4 +894,7 @@ window.addEventListener("beforeunload", releaseWebcamStream);
 /* Init */
 loadConfig();
 fetchHealth();
-setInterval(fetchHealth, 15000);
+setInterval(fetchHealth, 5000);
+setInterval(() => {
+  if (lastCameraHealth?.mode === "WEBCAM") updateCameraStatus();
+}, 1000);

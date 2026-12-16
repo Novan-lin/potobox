@@ -57,6 +57,7 @@ def load_settings() -> dict[str, Any]:
     defaults: dict[str, Any] = {
         "app_name": "PhotoBox Studio",
         "branch_name": "Cabang Utama",
+        "branch_tagline": "300 DPI Offline",
         "hero_eyebrow": "Self-Service Photo Studio",
         "hero_title": "Studio Foto Instan dengan Hasil",
         "hero_highlight": "Cetak 300 DPI.",

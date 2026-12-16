@@ -40,22 +40,23 @@ def list_printers() -> list[str]:
 
 def check_printer_health(settings: dict[str, Any]) -> dict[str, Any]:
     if settings.get("print_simulation", True) or settings.get("printer_name", "SIMULATION") == "SIMULATION":
-        return {"ok": True, "mode": "SIMULATION", "message": "Printer Simulasi Siap"}
+        return {"ok": True, "mode": "SIMULATION", "message": "Simulasi cetak"}
 
     if not HAS_WIN32:
         return {"ok": False, "mode": "WINDOWS", "message": "pywin32 belum terpasang"}
 
-    printer_name = settings.get("printer_name") or win32print.GetDefaultPrinter()
+    from services.device_service import printer_status
+
     try:
+        printer_name = settings.get("printer_name") or win32print.GetDefaultPrinter()
         handle = win32print.OpenPrinter(printer_name)
-        info = win32print.GetPrinter(handle, 2)
-        win32print.ClosePrinter(handle)
-        status = info.get("Status", 0)
-        if status == 0:
-            return {"ok": True, "mode": "WINDOWS", "message": f"Siap ({printer_name})"}
-        return {"ok": False, "mode": "WINDOWS", "message": f"Status Printer Error ({status})"}
-    except Exception as exc:
-        return {"ok": False, "mode": "WINDOWS", "message": f"Printer tidak ditemukan: {exc}"}
+        try:
+            info = win32print.GetPrinter(handle, 2)
+        finally:
+            win32print.ClosePrinter(handle)
+        return {"mode": "WINDOWS", **printer_status(info)}
+    except Exception:
+        return {"ok": False, "mode": "WINDOWS", "message": "Printer tidak dapat diakses"}
 
 
 def prepare_4r_print_sheet(img: Image.Image) -> Image.Image:

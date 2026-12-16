@@ -132,9 +132,7 @@ def check_camera_health(settings: dict[str, Any]) -> dict[str, Any]:
 
     if mode == "WEBCAM":
         # WebRTC/getUserMedia in the frontend owns the camera stream directly
-        idx = int(settings.get("webcam_index", 0))
-        label = settings.get("webcam_label") or f"Kamera #{idx}"
-        return {"ok": True, "mode": "WEBCAM", "message": f"{label} Siap"}
+        return {"ok": False, "mode": "WEBCAM", "message": "Verifikasi video di kios"}
 
     url = settings.get("digicam_url", "http://127.0.0.1:5513").rstrip("/")
     try:

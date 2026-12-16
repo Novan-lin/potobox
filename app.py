@@ -142,6 +142,7 @@ def api_config() -> Response:
     frames = load_frames_config()
     public_settings = {
         "app_name": settings["app_name"],
+        "branch_tagline": settings["branch_tagline"],
         "branch_name": settings.get("branch_name", "Cabang Utama"),
         "hero_eyebrow": settings.get("hero_eyebrow", "Self-Service Photo Studio"),
         "hero_title": settings.get("hero_title", "Studio Foto Instan dengan Hasil"),
