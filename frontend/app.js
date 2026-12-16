@@ -54,7 +54,7 @@ function switchScreen(screenState) {
   Object.values(map).forEach((id) => el(id).classList.add("hidden"));
   el(map[screenState]).classList.remove("hidden");
 
-  // Tombol Admin hanya tampil saat di dashboard awal (STANDBY_SCREEN)
+  el("exitBtn").classList.toggle("hidden", screenState !== "STANDBY_SCREEN");
   el("adminBtn").classList.toggle("hidden", screenState !== "STANDBY_SCREEN");
 }
 
@@ -191,7 +191,8 @@ function renderFramesGrid() {
 }
 
 async function startSession(method, uid = "") {
-  if (state.current !== "STANDBY_SCREEN") return;
+  if (state.current !== "STANDBY_SCREEN" || el("exitDialog").open) return;
+  el("exitBtn").disabled = true;
   try {
     const res = await fetch("/api/trigger/validate", {
       method: "POST",
@@ -219,6 +220,8 @@ async function startSession(method, uid = "") {
     await beginTimedCapture();
   } catch (err) {
     showToast("Koneksi ke server lokal gagal");
+  } finally {
+    el("exitBtn").disabled = false;
   }
 }
 
@@ -736,9 +739,68 @@ function pollSessionQr(sessionId) {
   }, 1200);
 }
 
+/* Exit is available only between customer sessions. */
+const exitDialog = el("exitDialog");
+const exitPin = el("pinInput");
+
+el("exitBtn").onclick = () => {
+  if (state.current !== "STANDBY_SCREEN") return;
+  renderPinKeyboard();
+  exitDialog.showModal();
+};
+el("cancelExit").onclick = () => exitDialog.close();
+exitDialog.oncancel = (event) => {
+  if (el("confirmExit").disabled) event.preventDefault();
+};
+exitDialog.onclose = () => {
+  exitPin.value = "";
+  el("pinError").textContent = "";
+};
+exitPin.oninput = () => { el("pinError").textContent = ""; };
+exitPin.onkeydown = (event) => {
+  if (event.key === "Enter" && !event.repeat) {
+    event.preventDefault();
+    el("confirmExit").click();
+  }
+};
+
+el("confirmExit").onclick = async () => {
+  if (!exitDialog.open) return;
+  const pin = exitPin.value.trim();
+  exitPin.value = "";
+  exitPin.focus();
+  if (!pin) {
+    el("pinError").textContent = "Masukkan PIN Admin.";
+    return;
+  }
+  el("confirmExit").disabled = el("cancelExit").disabled = true;
+  try {
+    if (window.pywebview?.api?.exit_app) {
+      if (await window.pywebview.api.exit_app(pin)) return;
+    } else {
+      const response = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      });
+      if (response.ok && (await response.json()).ok) {
+        window.close();
+        el("pinError").textContent = "PIN benar. Jika tab masih terbuka, tutup tab ini secara manual.";
+        return;
+      }
+      if (response.status !== 401) throw new Error();
+    }
+    el("pinError").textContent = "PIN Admin salah. Coba lagi.";
+  } catch (_) {
+    el("pinError").textContent = "Gagal menutup aplikasi. Coba lagi.";
+  } finally {
+    el("confirmExit").disabled = el("cancelExit").disabled = false;
+  }
+};
+
 /* Global Keyboard & USB RFID HID Listener */
 document.addEventListener("keydown", (e) => {
-  if (state.current !== "STANDBY_SCREEN") return;
+  if (state.current !== "STANDBY_SCREEN" || el("exitDialog").open) return;
 
   // Admin shortcut: Ctrl + Shift + A (hanya aktif di dashboard awal)
   if (e.ctrlKey && e.shiftKey && e.key.toUpperCase() === "A") {

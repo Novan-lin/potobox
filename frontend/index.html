@@ -39,6 +39,12 @@
           </svg>
           Studio Admin
         </button>
+        <button class="btn-ghost" id="exitBtn" type="button" aria-haspopup="dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 2v10M6 5a10 10 0 1 0 12 0"/>
+          </svg>
+          Exit
+        </button>
       </div>
     </header>
 
@@ -281,6 +287,22 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
+  <dialog class="card pin-card" id="exitDialog" aria-labelledby="exitTitle">
+    <h2 id="exitTitle">Keluar dari PhotoBox?</h2>
+    <p class="section-sub">Masukkan PIN Studio Admin untuk menutup aplikasi.</p>
+    <div class="field">
+      <label for="pinInput">PIN Admin</label>
+      <input id="pinInput" type="password" inputmode="none" maxlength="8" autocomplete="off" placeholder="••••" autofocus />
+      <span id="pinError" role="alert"></span>
+    </div>
+    <div id="pinKeyboard" class="touch-keyboard" role="group" aria-label="Keyboard PIN Admin"></div>
+    <div class="exit-actions">
+      <button id="cancelExit" type="button" class="btn btn-secondary">Batal</button>
+      <button id="confirmExit" type="button" class="btn btn-danger">Keluar Aplikasi</button>
+    </div>
+  </dialog>
+
+  <script src="/pin-keyboard.js"></script>
   <script src="/webcam.js"></script>
   <script src="/app.js"></script>
 </body>

@@ -355,12 +355,15 @@ def api_session_qr(session_id: str) -> Response:
     return jsonify({"ok": True, **get_session_qr_status(session_id)})
 
 
+def _valid_admin_pin(pin: str) -> bool:
+    return bool(pin) and pin == str(load_settings().get("admin_pin", "1234"))
+
+
 @app.route("/api/admin/login", methods=["POST"])
 def api_admin_login() -> tuple[Response, int] | Response:
     payload: dict[str, Any] = request.get_json(silent=True) or {}
     pin = str(payload.get("pin", ""))
-    settings = load_settings()
-    if pin == str(settings.get("admin_pin", "1234")):
+    if _valid_admin_pin(pin):
         return jsonify({"ok": True})
     return jsonify({"ok": False, "error": "PIN Admin salah."}), 401
 
@@ -663,6 +666,15 @@ def main() -> None:
                 maximized=not args.kiosk,
                 fullscreen=args.kiosk,
             )
+
+            # Only the native window can request shutdown. Never expose an HTTP shutdown route.
+            def exit_app(pin: str) -> bool:
+                if not _valid_admin_pin(pin):
+                    return False
+                win.destroy()
+                return True
+
+            win.expose(exit_app)
             win.events.closed += release_webcam
             webview.start(private_mode=False)
             release_webcam()

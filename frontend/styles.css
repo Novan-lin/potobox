@@ -1168,7 +1168,35 @@ body {
   box-shadow: var(--shadow-lg);
 }
 
-/* Studio Admin PIN */
+/* Exit confirmation and shared admin keyboard */
+#exitBtn {
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+#exitBtn:hover { background: var(--danger-bg); }
+
+#exitDialog {
+  margin: auto;
+  width: min(738px, 96vw);
+  max-height: 96vh;
+  color: var(--ink);
+}
+
+#exitDialog::backdrop { background: rgba(11, 34, 22, 0.52); }
+#exitTitle { font-size: 21px; }
+#exitDialog .section-sub { margin: 4px 0 12px; }
+#exitDialog #pinError { font-size: 13px; }
+#exitDialog #pinError:empty { display: none; }
+
+.exit-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.exit-actions button { min-height: 48px; }
+
+
 .pin-card {
   width: 100%;
   max-width: 738px;
