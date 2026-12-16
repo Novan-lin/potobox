@@ -1,6 +1,10 @@
-function renderPinKeyboard(uppercase = true) {
-  const keyboard = document.getElementById("pinKeyboard");
-  const input = document.getElementById("pinInput");
+function renderPinKeyboard() {
+  renderTouchKeys("pinKeyboard", "pinInput", "pinError");
+}
+
+function renderTouchKeys(keyboardId, inputId, errorId, uppercase = true) {
+  const keyboard = document.getElementById(keyboardId);
+  const input = document.getElementById(inputId);
   const rows = [
     [..."1234567890"],
     [..."QWERTYUIOP"],
@@ -22,11 +26,11 @@ function renderPinKeyboard(uppercase = true) {
       if (key.length > 1 || key === "⌫") button.classList.add("wide");
       if (key === "⌫") button.setAttribute("aria-label", "Hapus satu karakter");
       button.onclick = () => {
-        document.getElementById("pinError").textContent = "";
+        document.getElementById(errorId).textContent = "";
         const start = input.selectionStart;
         const end = input.selectionEnd;
         if (key === "abc" || key === "ABC") {
-          renderPinKeyboard(!uppercase);
+          renderTouchKeys(keyboardId, inputId, errorId, !uppercase);
         } else if (key === "Hapus semua") {
           input.value = "";
         } else if (key === "⌫") {

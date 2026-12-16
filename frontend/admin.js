@@ -1,7 +1,6 @@
 const el = (id) => document.getElementById(id);
 
 let builderImgSize = { w: 600, h: 1800 };
-let builderImgSrc = "";
 let builderSlots = [
   { x: 50, y: 140, w: 500, h: 420 },
   { x: 50, y: 590, w: 500, h: 420 },
@@ -106,7 +105,7 @@ async function loadHistory() {
       <div style="flex:1; min-width:0;">
         <div style="font-size:13.5px; font-weight:700;">${s.session_id}</div>
         <div style="font-size:12px; color:var(--ink-muted);">${dt} · ${s.trigger_method} · ${s.filter}</div>
-        <div style="font-size:12px; color:var(--green-700); font-weight:600; margin-top:2px;">${s.frame_name} (${s.copies}x)</div>
+        <div class="history-frame-name" style="font-size:12px; color:var(--green-700); font-weight:600; margin-top:2px;"></div>
         <small class="photo-sizes"></small>
         <div class="raw-strip">${rawThumbs}</div>
         <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
@@ -116,6 +115,7 @@ async function loadHistory() {
         </div>
       </div>
     `;
+    card.querySelector(".history-frame-name").textContent = s.frame_name + " (" + s.copies + "x)";
     const photo = card.querySelector(".raw-strip img");
     const print = card.querySelector(".history-thumb");
     const updateSizes = () => {
@@ -199,54 +199,169 @@ function renderSlotRows() {
   });
 }
 
-function renderBuilderPreview() {
-  const wrap = el("builderPreviewWrap");
-  if (!builderImgSrc) return;
-  const targetH = 300;
-  const scale = targetH / builderImgSize.h;
-  const targetW = Math.round(builderImgSize.w * scale);
+let proofTimer;
+let proofRequest;
+let currentProof;
+let activeFrameId;
+let renameId;
 
-  const rects = builderSlots
-    .map(
-      (s, i) => `<div class="builder-slot-rect" style="left:${s.x * scale}px;top:${s.y * scale}px;width:${s.w * scale}px;height:${s.h * scale}px;">Slot ${i + 1}</div>`
-    )
-    .join("");
-
-  wrap.innerHTML = `
-    <div class="builder-preview-box" style="width:${targetW}px;height:${targetH}px;">
-      ${rects}
-      <img src="${builderImgSrc}" style="position:relative;width:100%;height:100%;pointer-events:none;" alt="Preview">
-    </div>
-    <div style="font-size:12px;color:var(--ink-muted);margin-top:6px;">Resolusi PNG: ${builderImgSize.w} × ${builderImgSize.h} px</div>
-  `;
+function draftForm(file) {
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("name", el("frameNameInput").value.trim() || file.name);
+  fd.append("slots", JSON.stringify(builderSlots));
+  fd.append("auto_cutout", String(el("frameAutoCutout").checked));
+  return fd;
 }
+
+function renderBuilderPreview(frame = null, detecting = false) {
+  clearTimeout(proofTimer);
+  proofRequest?.abort();
+  currentProof = null;
+  activeFrameId = frame?.id;
+  el("testFrame").disabled = true;
+  el("proofImage").classList.add("hidden");
+  el("paperLabel").classList.remove("hidden");
+  el("proofQuality").classList.add("hidden");
+  el("proofSize").textContent = "";
+  el("proofMargins").textContent = "";
+  el("proofLayout").textContent = "Kertas foto 4R";
+  const file = el("frameFileInput").files[0];
+  el("backToDraft").classList.toggle("hidden", !frame || !file);
+  if (!frame && !file) {
+    el("proofTitle").textContent = "Pilih file baru atau ketuk Preview 4R pada bingkai aktif.";
+    return;
+  }
+  if (detecting) {
+    el("proofTitle").textContent = "Mendeteksi slot…";
+    return;
+  }
+  const fd = frame ? new FormData() : draftForm(file);
+  if (frame) fd.append("frame_id", frame.id);
+  const title = frame ? frame.name : "Draf · " + file.name;
+  el("proofTitle").textContent = "Menyiapkan pratinjau…";
+  proofRequest = new AbortController();
+  const { signal } = proofRequest;
+  proofTimer = setTimeout(async () => {
+    try {
+      const res = await fetch("/api/admin/frames/preview", { method: "POST", body: fd, signal });
+      const data = await res.json();
+      if (signal.aborted) return;
+      if (!data.ok) throw new Error(data.error);
+      el("proofTitle").textContent = title;
+      el("proofImage").src = "data:image/jpeg;base64," + data.image;
+      el("proofImage").classList.remove("hidden");
+      el("paperLabel").classList.add("hidden");
+      el("proofLayout").textContent = data.doubled ? "2 strip · Garis potong tengah" : "1 bingkai per lembar";
+      el("proofSize").textContent = data.width + " × " + data.height + " px";
+      const [horizontal, vertical] = data.margin_mm;
+      el("proofMargins").textContent = "Margin kiri–kanan " + horizontal + " mm · atas–bawah " + vertical + " mm";
+      const [label, style] = data.ppi >= 300 ? ["Sangat baik", "badge-ok"]
+        : data.ppi >= 200 ? ["Cukup", "badge-warn"] : ["Rendah", "quality-low"];
+      el("proofQuality").className = style;
+      el("proofQuality").textContent = label + " · " + data.ppi + " PPI";
+      currentProof = fd;
+      el("testFrame").disabled = el("confirmTest").disabled;
+    } catch (error) {
+      if (!signal.aborted) el("proofTitle").textContent = error.message || "Gagal memuat pratinjau.";
+    }
+  }, frame ? 0 : 250);
+}
+
+el("backToDraft").onclick = () => renderBuilderPreview();
+el("frameAutoCutout").onchange = () => renderBuilderPreview();
+el("testFrame").onclick = () => {
+  if (!currentProof) return;
+  el("testDescription").textContent = el("proofTitle").textContent;
+  el("testFrameDialog").showModal();
+};
+el("cancelTest").onclick = () => el("testFrameDialog").close();
+el("confirmTest").onclick = async () => {
+  if (!currentProof) return;
+  const button = el("confirmTest");
+  button.disabled = true;
+  currentProof.set("confirm", "true");
+  el("testFrameDialog").close();
+  el("testFrame").disabled = true;
+  try {
+    const res = await fetch("/api/admin/frames/test-print", { method: "POST", body: currentProof });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error);
+    showToast(data.status === "printed" ? "Tes 4R dikirim ke printer" : "Mode simulasi · Tidak ada kertas yang dicetak");
+  } catch (error) {
+    showToast(error.message || "Tes cetak gagal");
+  } finally {
+    button.disabled = false;
+    el("testFrame").disabled = !currentProof;
+  }
+};
+
+function openRename(frame) {
+  renameId = frame.id;
+  el("renameInput").value = frame.name;
+  el("renameError").textContent = "";
+  renderTouchKeys("renameKeyboard", "renameInput", "renameError");
+  el("renameFrameDialog").showModal();
+  el("renameInput").select();
+}
+
+el("cancelRename").onclick = () => el("renameFrameDialog").close();
+el("renameFrameForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const name = el("renameInput").value.trim();
+  if (!name) {
+    el("renameError").textContent = "Masukkan nama bingkai.";
+    return;
+  }
+  el("saveRename").disabled = true;
+  try {
+    const res = await fetch("/api/admin/frames/" + encodeURIComponent(renameId), {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error);
+    el("renameFrameDialog").close();
+    renderExistingFrames(data.frames);
+    showToast("Nama bingkai disimpan");
+  } catch (error) {
+    el("renameError").textContent = error.message || "Nama gagal disimpan.";
+  } finally {
+    el("saveRename").disabled = false;
+  }
+};
 
 function renderExistingFrames(frames) {
   const list = el("existingFramesList");
-  list.className = "admin-frames-gallery";
-  const cacheBust = Date.now();
-  list.innerHTML = (frames || [])
-    .map(
-      (f) => `
-      <div class="admin-frame-card">
-        <img src="/frames/${f.file}?t=${cacheBust}" alt="${f.name}">
-        <div style="font-size:12.5px;font-weight:700;line-height:1.25;">${f.name}</div>
-        <div style="font-size:11.5px;color:var(--ink-muted);">${f.slot_count} slot · ${f.width}×${f.height}</div>
-        <button class="btn btn-danger btn-sm" style="width:100%;margin-top:auto;" data-del-frame="${f.id}">Hapus</button>
-      </div>`
-    )
-    .join("");
-
-  list.querySelectorAll("[data-del-frame]").forEach((btn) => {
-    btn.onclick = async () => {
-      const res = await fetch(`/api/admin/frames/${encodeURIComponent(btn.dataset.delFrame)}`, { method: "DELETE" });
+  list.replaceChildren();
+  if (activeFrameId) renderBuilderPreview(frames.find((f) => f.id === activeFrameId));
+  for (const frame of frames) {
+    const card = document.createElement("div");
+    card.className = "admin-frame-card";
+    card.innerHTML = `
+      <img alt="">
+      <strong></strong>
+      <small></small>
+      <button class="btn btn-secondary btn-sm preview-frame">Preview 4R</button>
+      <button class="btn btn-ghost btn-sm rename-frame">Ubah Nama</button>
+      <button class="btn btn-danger btn-sm delete-frame">Hapus</button>`;
+    card.querySelector("img").src = "/frames/" + encodeURIComponent(frame.file) + "?t=" + Date.now();
+    card.querySelector("strong").textContent = frame.name;
+    card.querySelector("small").textContent = frame.slot_count + " slot · " + frame.width + " × " + frame.height;
+    card.querySelector(".preview-frame").onclick = () => {
+      renderBuilderPreview(frame);
+      el("proofPanel").scrollIntoView({ block: "nearest" });
+    };
+    card.querySelector(".rename-frame").onclick = () => openRename(frame);
+    card.querySelector(".delete-frame").onclick = async () => {
+      const res = await fetch("/api/admin/frames/" + encodeURIComponent(frame.id), { method: "DELETE" });
       const data = await res.json();
       if (data.ok) {
         renderExistingFrames(data.frames);
         showToast("Bingkai dihapus");
       }
     };
-  });
+    list.appendChild(card);
+  }
 }
 
 /* 4. Settings & RFID */
@@ -453,37 +568,47 @@ el("btnConnectGdrive").onclick = async () => {
   loadAdminData();
 };
 
-el("frameFileInput").onchange = (e) => {
-  const file = e.target.files[0];
+el("frameFileInput").onchange = async (event) => {
+  const input = event.target;
+  const file = input.files[0];
+  renderBuilderPreview(null, true);
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = async (ev) => {
-    const img = new Image();
-    img.onload = async () => {
-      builderImgSize = { w: img.naturalWidth, h: img.naturalHeight };
-      builderImgSrc = ev.target.result;
-
-      // Auto-detect white photo boxes from Gemini / custom image
-      try {
-        const fd = new FormData();
-        fd.append("file", file);
-        const res = await fetch("/api/admin/frames/detect-slots", { method: "POST", body: fd });
-        const data = await res.json();
-        if (data.ok && data.slots && data.slots.length > 0) {
-          builderSlots = data.slots;
-          el("framePresetSelect").value = "custom";
-          renderSlotRows();
-          renderBuilderPreview();
-          showToast(`Otomatis terdeteksi ${data.slots.length} kotak foto!`);
-          return;
-        }
-      } catch (_) {}
-
+  el("btnUploadFrame").disabled = true;
+  const fd = new FormData();
+  fd.append("file", file);
+  try {
+    const res = await fetch("/api/admin/frames/detect-slots", { method: "POST", body: fd });
+    const data = await res.json();
+    if (file !== input.files[0]) return;
+    if (!data.ok) throw new Error();
+    builderImgSize = { w: data.width, h: data.height };
+    if (data.slots.length) {
+      builderSlots = data.slots;
+      el("framePresetSelect").value = "custom";
+      renderSlotRows();
+      renderBuilderPreview();
+      showToast("Terdeteksi " + data.slots.length + " kotak foto");
+    } else {
+      if (el("framePresetSelect").value === "custom") el("framePresetSelect").value = "1x3";
+      applyFramePreset(el("framePresetSelect").value, data.width, data.height);
+    }
+  } catch (_) {
+    if (file !== input.files[0]) return;
+    const image = new Image();
+    image.src = URL.createObjectURL(file);
+    try {
+      await image.decode();
+      if (file !== input.files[0]) return;
+      builderImgSize = { w: image.naturalWidth, h: image.naturalHeight };
       applyFramePreset(el("framePresetSelect").value, builderImgSize.w, builderImgSize.h);
-    };
-    img.src = ev.target.result;
-  };
-  reader.readAsDataURL(file);
+    } catch (_) {
+      showToast("File bingkai tidak dapat dibaca.");
+    } finally {
+      URL.revokeObjectURL(image.src);
+    }
+  } finally {
+    if (file === input.files[0]) el("btnUploadFrame").disabled = false;
+  }
 };
 
 el("framePresetSelect").onchange = () => {
@@ -498,15 +623,18 @@ el("btnAddSlotRow").onclick = () => {
 
 el("btnUploadFrame").onclick = async () => {
   const file = el("frameFileInput").files[0];
-  if (!file) return showToast("Pilih file PNG terlebih dahulu");
-  const fd = new FormData();
-  fd.append("file", file);
-  fd.append("name", el("frameNameInput").value.trim() || file.name);
-  fd.append("slots", JSON.stringify(builderSlots));
-  fd.append("auto_cutout", el("frameAutoCutout").checked ? "true" : "false");
+  if (!file) return showToast("Pilih file bingkai terlebih dahulu");
+  if (!currentProof || activeFrameId) {
+    if (activeFrameId) renderBuilderPreview();
+    return showToast("Periksa pratinjau draf sebelum menyimpan.");
+  }
+  const fd = draftForm(file);
   const res = await fetch("/api/admin/frames", { method: "POST", body: fd });
   const data = await res.json();
   if (data.ok) {
+    el("frameFileInput").value = "";
+    el("frameNameInput").value = "";
+    activeFrameId = data.frame.id;
     renderExistingFrames(data.frames);
     showToast("Bingkai baru disimpan");
   } else {

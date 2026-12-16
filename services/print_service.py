@@ -78,6 +78,14 @@ def prepare_4r_print_sheet(img: Image.Image) -> Image.Image:
     return rgb
 
 
+def fit_print_sheet(sheet: Image.Image, width: int, height: int) -> tuple[Image.Image, float, int, int]:
+    """Use the same orientation, 96% fit and centering on paper and in Studio Admin."""
+    if (width > height) != (sheet.width > sheet.height):
+        sheet = sheet.rotate(90, expand=True)
+    scale = min(width / sheet.width, height / sheet.height) * 0.96
+    return sheet, scale, (width - int(sheet.width * scale)) // 2, (height - int(sheet.height * scale)) // 2
+
+
 def _create_4r_printer_dc(printer_name: str) -> Any:
     """Create a printer DC explicitly configured for 4R (4x6 in / 101.6x152.4 mm)."""
     try:
@@ -126,17 +134,9 @@ def print_image(image_path: Path, settings: dict[str, Any], copies: int = 1) -> 
             printable_w = hdc.GetDeviceCaps(8)   # HORZRES
             printable_h = hdc.GetDeviceCaps(10)  # VERTRES
 
-            # Match paper orientation automatically
-            page_img = sheet
-            if (printable_w > printable_h) != (page_img.width > page_img.height):
-                page_img = page_img.rotate(90, expand=True)
-
-            # Scale proportionally with 96% safe margin using LANCZOS + print brightness/sharpness boost
-            scale = min(printable_w / page_img.width, printable_h / page_img.height) * 0.96
+            page_img, scale, offset_x, offset_y = fit_print_sheet(sheet, printable_w, printable_h)
             draw_w = int(page_img.width * scale)
             draw_h = int(page_img.height * scale)
-            offset_x = (printable_w - draw_w) // 2
-            offset_y = (printable_h - draw_h) // 2
 
             hq_img = page_img.resize((draw_w, draw_h), Image.Resampling.LANCZOS)
             hq_img = ImageEnhance.Brightness(hq_img).enhance(1.08)

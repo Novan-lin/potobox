@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import base64
+import json
 import socket
 import threading
 import time
@@ -12,6 +14,7 @@ import webbrowser
 from datetime import datetime
 from functools import partial
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from flask import Flask, Response, jsonify, request, send_from_directory
@@ -55,6 +58,7 @@ from services.image_service import (
     VALID_FILTERS, compose_print_image, detect_white_slots, generate_filtered_preview, render_drive_image,
 )
 from services.print_service import check_printer_health, list_printers, print_image
+from services.frame_preview import cut_slots, example_frame, preview_4r, validate_slots
 from services.voucher_service import (
     delete_voucher,
     generate_vouchers,
@@ -522,9 +526,6 @@ def api_admin_detect_slots() -> tuple[Response, int] | Response:
 
 @app.route("/api/admin/frames", methods=["POST"])
 def api_admin_upload_frame() -> tuple[Response, int] | Response:
-    import json
-    from PIL import ImageDraw
-
     file = request.files.get("file")
     name = request.form.get("name", "Custom Frame").strip() or "Custom Frame"
     layout = request.form.get("layout", "Custom Frame (300 DPI)").strip()
@@ -566,17 +567,13 @@ def api_admin_upload_frame() -> tuple[Response, int] | Response:
                 {"x": int(width * 0.08), "y": int(height * 0.62), "w": int(width * 0.84), "h": int(height * 0.24)},
             ]
 
+        try:
+            validate_slots(rgba, parsed_slots)
+        except ValueError:
+            return jsonify(ok=False, error="Periksa ukuran dan posisi slot di dalam bingkai."), 400
+
         if auto_cutout:
-            mask = Image.new("L", (width, height), 255)
-            mask_draw = ImageDraw.Draw(mask)
-            for s in parsed_slots:
-                mask_draw.rounded_rectangle(
-                    [s["x"], s["y"], s["x"] + s["w"], s["y"] + s["h"]],
-                    radius=18,
-                    fill=0,
-                )
-            r, g, b, a = rgba.split()
-            rgba.putalpha(Image.composite(a, Image.new("L", (width, height), 0), mask))
+            cut_slots(rgba, parsed_slots)
 
         rgba.save(target, "PNG", dpi=(300, 300))
 
@@ -596,6 +593,65 @@ def api_admin_upload_frame() -> tuple[Response, int] | Response:
     frames.append(new_entry)
     save_frames_config(frames)
     return jsonify({"ok": True, "frame": new_entry, "frames": frames})
+
+
+@app.patch("/api/admin/frames/<frame_id>")
+def rename_frame(frame_id: str) -> tuple[Response, int] | Response:
+    data = request.get_json(silent=True)
+    name = data.get("name") if isinstance(data, dict) else None
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+        return jsonify(ok=False, error="Nama bingkai harus 1–80 karakter."), 400
+    frames = load_frames_config()
+    frame = next((item for item in frames if item["id"] == frame_id), None)
+    if not frame:
+        return jsonify(ok=False, error="Bingkai tidak ditemukan."), 404
+    frame["name"] = name.strip()
+    save_frames_config(frames)
+    return jsonify(ok=True, frames=frames)
+
+
+@app.post("/api/admin/frames/preview")
+@app.post("/api/admin/frames/test-print")
+def preview_or_test_frame() -> tuple[Response, int] | Response:
+    """Use sample poses for a draft upload or an existing frame. Never create a customer session."""
+    frame_id = request.form.get("frame_id")
+    try:
+        if frame_id:
+            frame = next((f for f in load_frames_config() if f["id"] == frame_id), None)
+            if not frame:
+                return jsonify(ok=False, error="Bingkai tidak ditemukan."), 404
+            source = FRAMES_DIR / frame["file"]
+            slots = frame["slots"]
+            cutout = False
+        else:
+            file = request.files.get("file")
+            if not file:
+                return jsonify(ok=False, error="Pilih file bingkai."), 400
+            source = file.stream
+            slots = json.loads(request.form.get("slots", "[]"))
+            cutout = request.form.get("auto_cutout") == "true"
+        with Image.open(source) as img:
+            if frame_id and img.size != (frame["width"], frame["height"]):
+                img = img.convert("RGBA").resize((frame["width"], frame["height"]), Image.Resampling.LANCZOS)
+            sample = example_frame(img, slots, cutout)
+    except (OSError, TypeError, ValueError, KeyError, OverflowError, Image.DecompressionBombError):
+        return jsonify(ok=False, error="Periksa file dan koordinat slot. Semua slot harus berada di dalam bingkai."), 400
+
+    if request.path.endswith("/preview"):
+        jpeg, details = preview_4r(sample)
+        return jsonify(ok=True, image=base64.b64encode(jpeg).decode("ascii"), **details)
+
+    if request.form.get("confirm") != "true":
+        return jsonify(ok=False, error="Konfirmasi tes cetak terlebih dahulu."), 400
+    try:
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "Tes-Bingkai-4R.jpg"
+            sample.save(path, "JPEG", quality=96, dpi=(300, 300))
+            result = print_image(path, load_settings(), copies=1)
+            return jsonify(ok=True, status=result["status"])
+    except Exception:
+        app.logger.exception("Tes cetak 4R gagal")
+        return jsonify(ok=False, error="Tes cetak gagal. Periksa printer dan pengaturan kertas."), 500
 
 
 @app.route("/api/admin/frames/<frame_id>", methods=["DELETE"])

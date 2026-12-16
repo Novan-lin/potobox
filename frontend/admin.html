@@ -141,16 +141,60 @@
             <button id="btnUploadFrame" class="btn btn-primary" style="width: 100%;">Simpan Bingkai Baru</button>
           </div>
 
-          <div class="card-subtle">
-            <h3 style="font-size: 16px; margin-bottom: 12px;">Pratinjau Slot &amp; Daftar Bingkai</h3>
-            <div id="builderPreviewWrap" style="margin-bottom: 16px; text-align: center;">
-              <p style="font-size: 12.5px; color: var(--ink-muted);">Pilih file PNG untuk melihat pratinjau kotak slot</p>
+          <div class="card-subtle" id="proofPanel">
+            <div class="proof-heading">
+              <h3>Pratinjau cetak 4R</h3>
+              <button class="btn btn-secondary btn-sm hidden" id="backToDraft">Lihat draf</button>
             </div>
-            <h4 style="font-size: 13.5px; margin-bottom: 8px; color: var(--ink-muted);">Bingkai Aktif</h4>
-            <div id="existingFramesList"></div>
+            <p id="proofTitle" class="section-sub" role="status">Pilih file baru atau ketuk Preview 4R pada bingkai aktif.</p>
+            <div class="proof-layout">
+              <div class="paper-stage">
+                <div class="proof-paper">
+                  <span id="paperLabel">4R<br>10,16 × 15,24 cm</span>
+                  <img id="proofImage" class="hidden" alt="Simulasi posisi bingkai dan slot pada kertas 4R">
+                </div>
+              </div>
+              <div class="proof-info">
+                <p class="eyebrow">4 × 6 inci</p>
+                <strong id="proofLayout">Kertas foto 4R</strong>
+                <p id="proofSize"></p>
+                <span id="proofQuality" class="hidden"></span>
+                <p id="proofMargins"></p>
+                <small>Estimasi ketajaman bingkai pada ukuran cetak. Margin fisik bisa berbeda sesuai driver printer.</small>
+                <button class="btn btn-primary" id="testFrame" disabled>Tes Cetak</button>
+              </div>
+            </div>
           </div>
         </div>
+        <h3 class="frames-heading">Bingkai aktif</h3>
+        <div id="existingFramesList" class="admin-frames-gallery"></div>
       </div>
+
+      <dialog id="renameFrameDialog" class="card pin-card frame-dialog" aria-labelledby="renameTitle">
+        <h3 id="renameTitle">Ubah nama bingkai</h3>
+        <form id="renameFrameForm">
+          <div class="field">
+            <label for="renameInput">Nama yang tampil di kios</label>
+            <input id="renameInput" maxlength="80" required autocomplete="off" inputmode="none" autofocus>
+            <span id="renameError" role="alert"></span>
+          </div>
+          <div id="renameKeyboard" class="touch-keyboard" role="group" aria-label="Keyboard nama bingkai"></div>
+          <div class="exit-actions">
+            <button class="btn btn-secondary" id="cancelRename" type="button">Batal</button>
+            <button class="btn btn-primary" id="saveRename" type="submit">Simpan Nama</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="testFrameDialog" class="card frame-dialog" aria-labelledby="testTitle">
+        <h3 id="testTitle">Cetak satu lembar 4R?</h3>
+        <p id="testDescription"></p>
+        <p class="section-sub">Tes memakai nomor slot sebagai contoh foto. Pastikan kertas 4R sudah terpasang.</p>
+        <div class="exit-actions">
+          <button class="btn btn-secondary" id="cancelTest">Batal</button>
+          <button class="btn btn-primary" id="confirmTest">Ya, tes cetak</button>
+        </div>
+      </dialog>
 
       <!-- TAB 3B: VOUCHERS & ACCESS CODES -->
       <div id="tabVouchers" class="tab-panel hidden">

@@ -990,29 +990,58 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.builder-preview-box {
-  position: relative;
-  margin: 0 auto;
-  background: repeating-conic-gradient(#eef8f2 0% 25%, #fff 0% 50%) 50% / 16px 16px;
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  overflow: hidden;
+/* 4R proof and saved frames */
+#tabFrames h3 { font-size: 16px; }
+.proof-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#proofTitle { margin: 6px 0 14px; }
+.proof-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 182px), 1fr));
+  gap: 16px;
+  align-items: center;
 }
-
-.builder-slot-rect {
-  position: absolute;
-  border: 2px dashed var(--green-600);
-  background: rgba(34, 197, 94, 0.16);
+.paper-stage {
   display: grid;
   place-items: center;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--green-700);
+  background: var(--surface-muted);
+  border-radius: 14px;
+  padding: 16px;
 }
+.proof-paper {
+  width: 100%;
+  max-width: 250px;
+  aspect-ratio: 2 / 3;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 3px 14px #14342220;
+  background: white;
+  color: var(--ink-muted);
+  font-size: 13px;
+  text-align: center;
+}
+#proofImage { display: block; width: 100%; }
+.proof-info { display: grid; gap: 12px; font-size: 13px; }
+.proof-info strong { font-size: 16px; }
+.proof-info .eyebrow { margin: 0; }
+.proof-info small { font-size: 12px; }
+#proofQuality { justify-self: start; padding: 6px 10px; border-radius: 10px; font-weight: 600; }
+.quality-low, #renameError { color: #b91c1c; }
+.quality-low { background: var(--danger-bg); }
+.frames-heading { margin: 24px 0 12px; }
+.frame-dialog { width: min(96vw, 738px); max-height: 96vh; margin: auto; color: var(--ink); }
+.frame-dialog::backdrop { background: #0b221680; }
+.frame-dialog .field, #testDescription, #testFrameDialog .exit-actions { margin-top: 14px; }
+#testFrameDialog { max-width: 460px; }
+#testDescription { overflow-wrap: anywhere; }
+#tabFrames button:disabled, .frame-dialog button:disabled { opacity: 0.55; cursor: wait; }
+.admin-frame-card strong { font-size: 14px; overflow-wrap: anywhere; max-width: 100%; }
+.admin-frame-card button { width: 100%; }
+.admin-frame-card .preview-frame { margin-top: auto; }
+.showcase-item, .frame-name { overflow-wrap: anywhere; }
 
 .admin-frames-gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 255px), 1fr));
   gap: 12px;
   margin-top: 8px;
 }
@@ -1214,26 +1243,26 @@ body {
   letter-spacing: 0.35em;
 }
 
-#pinKeyboard {
+:is(#pinKeyboard, #renameKeyboard) {
   margin-bottom: 16px;
   touch-action: manipulation;
   user-select: none;
 }
 
-#pinKeyboard .kb-key {
+:is(#pinKeyboard, #renameKeyboard) .kb-key {
   min-width: 0;
   padding: 0;
 }
 
-#pinKeyboard .kb-row:last-child button {
+:is(#pinKeyboard, #renameKeyboard) .kb-row:last-child button {
   max-width: none;
 }
 
 @media (max-height: 680px), (max-width: 740px) {
   .pin-card { padding: 14px; }
-  #pinKeyboard { padding: 6px; gap: 5px; margin-bottom: 10px; }
-  #pinKeyboard .kb-row { gap: 3px; }
-  #pinKeyboard .kb-key { height: 44px; }
+  :is(#pinKeyboard, #renameKeyboard) { padding: 6px; gap: 5px; margin-bottom: 10px; }
+  :is(#pinKeyboard, #renameKeyboard) .kb-row { gap: 3px; }
+  :is(#pinKeyboard, #renameKeyboard) .kb-key { height: 44px; }
 }
 
 /* Voucher Gate & On-Screen Touchscreen Keyboard */

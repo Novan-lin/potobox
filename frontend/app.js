@@ -163,7 +163,8 @@ function renderShowcaseFrames() {
   state.frames.slice(0, 3).forEach((f) => {
     const div = document.createElement("div");
     div.className = "showcase-item";
-    div.innerHTML = `<img src="/frames/${f.file}" alt="${f.name}"><div style="font-size:12px;font-weight:700;margin-top:6px;">${f.name}</div>`;
+    div.innerHTML = `<img src="/frames/${f.file}" alt=""><div style="font-size:12px;font-weight:700;margin-top:6px;"></div>`;
+    div.querySelector("div").textContent = f.name;
     wrap.appendChild(div);
   });
 }
@@ -178,10 +179,11 @@ function renderFramesGrid() {
     const card = document.createElement("div");
     card.className = `frame-card ${state.selectedFrame?.id === frame.id ? "selected" : ""}`;
     card.innerHTML = `
-      <img src="/frames/${frame.file}" alt="${frame.name}">
-      <div class="frame-name">${frame.name}</div>
+      <img src="/frames/${frame.file}" alt="">
+      <div class="frame-name"></div>
       <div class="frame-meta">${frame.layout} • ${frame.slot_count} Foto</div>
     `;
+    card.querySelector(".frame-name").textContent = frame.name;
     card.onclick = () => {
       state.selectedFrame = frame;
       renderFramesGrid();
