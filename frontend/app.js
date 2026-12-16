@@ -489,24 +489,37 @@ async function enterPhotoEdit() {
     c.classList.toggle("active", Number(c.dataset.copies) === state.copies);
   });
 
-  renderEditorFramesStrip();
+  renderEditorFramesGrid();
   renderFramePreview();
   renderGallery();
   switchScreen("PHOTO_SELECTION_EDIT");
   startEditTimer();
 }
 
-function renderEditorFramesStrip() {
-  const strip = el("editorFramesStrip");
-  if (!strip) return;
-  strip.innerHTML = "";
-  state.frames.forEach((frame) => {
+function renderEditorFramesGrid() {
+  const grid = el("editorFramesGrid");
+  grid.replaceChildren();
+  state.frames.forEach((frame, index) => {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = `editor-frame-pill ${state.selectedFrame?.id === frame.id ? "active" : ""}`;
-    btn.innerHTML = `<img src="/frames/${frame.file}" alt="${frame.name}"><span>${frame.name}</span>`;
+    btn.className = "editor-frame-card";
+    btn.setAttribute("aria-pressed", state.selectedFrame?.id === frame.id);
+
+    const image = new Image();
+    image.src = '/frames/' + frame.file;
+    image.alt = "";
+    const name = document.createElement("span");
+    name.className = "editor-frame-name";
+    // Keep the original admin name and print metadata intact.
+    const label = (frame.name || "").replace(/\s*\(\d+\s*pose\)$/i, "").trim();
+    name.textContent = !label || /^Gemini_Generated_Image_/i.test(label)
+      ? 'Bingkai ' + String(index + 1).padStart(2, "0")
+      : label;
+    const count = document.createElement("small");
+    count.textContent = frame.slot_count + " foto";
+    btn.append(image, name, count);
     btn.onclick = () => selectFrameInEditor(frame);
-    strip.appendChild(btn);
+    grid.appendChild(btn);
   });
 }
 
@@ -520,7 +533,9 @@ function selectFrameInEditor(frame) {
     next.push(fallback ? fallback.filename : null);
   }
   state.slotAssignments = next;
-  renderEditorFramesStrip();
+  Array.from(el("editorFramesGrid").children).forEach((button, index) => {
+    button.setAttribute("aria-pressed", state.frames[index].id === frame.id);
+  });
   renderFramePreview();
   renderGallery();
 }
