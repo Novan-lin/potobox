@@ -99,7 +99,56 @@
         <div style="display:flex; justify-content:center; gap:12px; margin-top:18px;">
           <button id="btnCancelVoucher" type="button" class="btn btn-secondary">Batal</button>
           <button id="btnSubmitVoucher" type="button" class="btn btn-primary" style="padding:14px 36px; font-size:16px;">
-            Verifikasi &amp; Mulai Foto
+            Verifikasi Kode
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Only an explicit tap starts the timed session after verification. -->
+    <section id="screenReady" class="screen hidden" aria-labelledby="readyTitle">
+      <div class="card ready-layout">
+        <div class="ready-studio">
+          <figure class="ready-print">
+            <div class="ready-window">
+              <video id="readyVideo" poster="/ready-camera.svg" muted playsinline aria-label="Pratinjau kamera"></video>
+            </div>
+            <figcaption>
+              <span id="readyStudioName"></span>
+              <svg aria-hidden="true" width="45" height="32" viewBox="0 0 45 32" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round">
+                <path d="M20 27C12 21 -1 10 6 5Q13 0 20 14C24 4 34 -1 37 5C41 13 27 22 16 29"/>
+              </svg>
+            </figcaption>
+          </figure>
+        </div>
+        <div class="ready-copy">
+          <div class="eyebrow">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/><path d="m7 12 3 3 7-7"/>
+            </svg>
+            Kode diterima
+          </div>
+          <h2 id="readyTitle" class="hero-title">Sudah siap <span>bergaya?</span></h2>
+          <p class="hero-desc">Atur posisi dan pilih pose favoritmu. Hitung mundur baru dimulai saat kamu menekan tombol di bawah.</p>
+          <div class="ready-details">
+            <span>
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                <rect x="6" y="3" width="15" height="15" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12M6 15l5-5 3 3 2-2 5 5"/><circle cx="16" cy="7" r="1"/>
+              </svg>
+              <span id="readyShots"></span>
+            </span>
+            <span>
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <circle cx="12" cy="14" r="8.5"/><path d="M10 2h4m-2 0v3m0 9 3-4m3-2 2-2"/>
+              </svg>
+              <span id="readyCountdown"></span>
+            </span>
+          </div>
+          <button id="btnReadyStart" type="button" class="btn btn-primary btn-hero">
+            Mulai Foto
+            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 12h16m-7-7 7 7-7 7"/>
+            </svg>
           </button>
         </div>
       </div>

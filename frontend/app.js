@@ -45,6 +45,7 @@ function switchScreen(screenState) {
   const map = {
     STANDBY_SCREEN: "screenStandby",
     VOUCHER_GATE: "screenVoucher",
+    PHOTO_READY: "screenReady",
     FRAME_SELECTION: "screenFrame",
     CAPTURE_SESSION: "screenCapture",
     PHOTO_SELECTION_EDIT: "screenEdit",
@@ -210,14 +211,12 @@ async function startSession(method, uid = "") {
     if (!state.selectedFrame && state.frames.length > 0) {
       state.selectedFrame = state.frames[0];
     }
-    const totalSessionSec = Number(state.settings.auto_proceed_seconds || 120);
-    state.sessionDeadline = Date.now() + totalSessionSec * 1000;
-
+    state.sessionDeadline = 0;
     if (state.settings.voucher_required !== false) {
       openVoucherGate();
       return;
     }
-    await runCaptureSession();
+    await beginTimedCapture();
   } catch (err) {
     showToast("Koneksi ke server lokal gagal");
   }
@@ -419,6 +418,38 @@ async function captureFrame(sessionId, shotIndex) {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function capturePlan() {
+  const maxFrameSlots = Math.max(...state.frames.map((f) => Number(f.slot_count || 3)), 3);
+  const totalShots = maxFrameSlots + Number(state.settings.extra_shots || 2);
+  const countdownSec = Number(state.settings.countdown_seconds || 3);
+  return { totalShots, countdownSec };
+}
+
+async function showPhotoReady() {
+  const { totalShots, countdownSec } = capturePlan();
+  el("readyStudioName").textContent = el("appTitle").textContent;
+  el("readyShots").textContent = totalShots + " foto";
+  el("readyCountdown").textContent = countdownSec + " detik tiap pose";
+  switchScreen("PHOTO_READY");
+
+  // Share the existing warm stream without taking a photo or opening another camera.
+  if (state.settings.camera_mode !== "WEBCAM") return;
+  const video = el("readyVideo");
+  try {
+    await state.webrtcInitPromise;
+    if (state.current !== "PHOTO_READY" || !isStreamLive(state.webrtcStream)) return;
+    video.srcObject = state.webrtcStream;
+    await video.play();
+  } catch (_) {
+    video.srcObject = null;
+  }
+}
+
+async function beginTimedCapture() {
+  state.sessionDeadline = Date.now() + Number(state.settings.auto_proceed_seconds || 120) * 1000;
+  await runCaptureSession();
+}
+
 async function runCaptureSession() {
   if (!state.selectedFrame && state.frames.length > 0) {
     state.selectedFrame = state.frames[0];
@@ -427,9 +458,7 @@ async function runCaptureSession() {
   switchScreen("CAPTURE_SESSION");
   await startLiveView();
 
-  const maxFrameSlots = Math.max(...state.frames.map((f) => Number(f.slot_count || 3)), 3);
-  const totalShots = maxFrameSlots + Number(state.settings.extra_shots || 2);
-  const countdownSec = Number(state.settings.countdown_seconds || 3);
+  const { totalShots, countdownSec } = capturePlan();
   state.capturedPhotos = [];
 
   for (let i = 1; i <= totalShots; i++) {
@@ -827,12 +856,15 @@ function renderTouchKeyboard() {
 }
 
 async function submitVoucherCode() {
+  if (state.current !== "VOUCHER_GATE" || el("btnSubmitVoucher").disabled) return;
   const code = el("voucherInput").value.trim();
   if (!code) {
     el("voucherError").textContent = "Masukkan kode voucher terlebih dahulu.";
     return;
   }
   el("voucherError").textContent = "";
+  el("btnSubmitVoucher").disabled = true;
+  el("btnCancelVoucher").disabled = true;
   try {
     const res = await fetch("/api/voucher/validate", {
       method: "POST",
@@ -844,16 +876,23 @@ async function submitVoucherCode() {
       el("voucherError").textContent = data.error || "Kode voucher tidak valid.";
       return;
     }
-    // Reset 120s session timer right as capture begins after valid voucher
-    const totalSessionSec = Number(state.settings.auto_proceed_seconds || 120);
-    state.sessionDeadline = Date.now() + totalSessionSec * 1000;
-    await runCaptureSession();
+    el("voucherInput").value = "";
+    showPhotoReady();
   } catch (_) {
     el("voucherError").textContent = "Gagal menghubungi server lokal.";
+  } finally {
+    el("btnSubmitVoucher").disabled = false;
+    el("btnCancelVoucher").disabled = false;
   }
 }
 
 /* UI Event Bindings */
+el("btnReadyStart").onclick = () => {
+  if (state.current !== "PHOTO_READY") return;
+  if (!state.frames.length) return showToast("Bingkai belum tersedia. Hubungi petugas.");
+  el("readyVideo").srcObject = null;
+  beginTimedCapture();
+};
 el("btnStartManual").onclick = () => startSession("MANUAL");
 el("btnCancelVoucher").onclick = () => switchScreen("STANDBY_SCREEN");
 el("btnSubmitVoucher").onclick = () => submitVoucherCode();
