@@ -12,7 +12,6 @@ import time
 import uuid
 import webbrowser
 from datetime import datetime
-from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -20,6 +19,7 @@ from typing import Any
 from flask import Flask, Response, jsonify, request, send_from_directory
 from PIL import Image
 
+from services import recovery
 from services.camera_service import (
     capture_photo,
     check_camera_health,
@@ -53,9 +53,10 @@ from services.gdrive_service import (
     get_gdrive_status,
     get_session_qr_status,
     start_background_upload,
+    start_queue,
 )
 from services.image_service import (
-    VALID_FILTERS, compose_print_image, detect_white_slots, generate_filtered_preview, render_drive_image,
+    VALID_FILTERS, compose_print_image, detect_white_slots, generate_filtered_preview,
 )
 from services.print_service import check_printer_health, list_printers, print_image
 from services.frame_preview import cut_slots, example_frame, preview_4r, validate_slots
@@ -205,8 +206,12 @@ def api_trigger_validate() -> tuple[Response, int] | Response:
         rfid_data["logs"] = rfid_data["logs"][:100]
         save_rfid_data(rfid_data)
 
-    archive_old_captures(int(settings.get("archive_retention_days", 30)))
+    # Opening and cancelling the voucher screen must not discard a paid session.
+    if not settings.get("voucher_required", True) or not recovery.current():
+        archive_old_captures(int(settings.get("archive_retention_days", 30)))
     session_id = f"SES-{datetime.now().strftime('%H%M%S')}-{uuid.uuid4().hex[:4].upper()}"
+    if not settings.get("voucher_required", True):
+        recovery.record(session_id, begin=True)
     return jsonify({"ok": True, "session_id": session_id, "method": method})
 
 
@@ -217,6 +222,13 @@ def api_voucher_validate() -> tuple[Response, int] | Response:
     session_id = str(payload.get("session_id", "")).strip()
     settings = load_settings()
     result = validate_and_redeem_voucher(code, session_id=session_id, settings=settings)
+    if result.get("ok"):
+        if recovery.current():
+            try:
+                archive_old_captures(int(settings.get("archive_retention_days", 30)))
+            except OSError:
+                app.logger.exception("Arsip ditunda setelah voucher diterima")
+        recovery.record(session_id, begin=True)
     return jsonify(result), (200 if result.get("ok") else 403)
 
 
@@ -239,6 +251,7 @@ def api_camera_capture() -> tuple[Response, int] | Response:
 
     try:
         saved_path = capture_photo(settings, session_id=session_id, shot_index=shot_index)
+        recovery.record(session_id, shot=(shot_index, saved_path.name))
         return jsonify({
             "ok": True,
             "filename": saved_path.name,
@@ -261,6 +274,7 @@ def api_camera_upload() -> tuple[Response, int] | Response:
     out_path = CAPTURES_DIR / filename
     CAPTURES_DIR.mkdir(parents=True, exist_ok=True)
     file.save(out_path)
+    recovery.record(session_id, shot=(shot_index, filename))
     return jsonify({"ok": True, "filename": filename, "url": f"/captures/{filename}"})
 
 
@@ -319,6 +333,7 @@ def api_print() -> tuple[Response, int] | Response:
     settings = load_settings()
     print_result = print_image(out_path, settings, copies=copies)
 
+    recovery.record(session_id, finish=True)
     append_session_log({
         "session_id": session_id,
         "timestamp": datetime.now().isoformat(),
@@ -333,17 +348,16 @@ def api_print() -> tuple[Response, int] | Response:
     })
 
     gdrive_started = False
-    if settings.get("gdrive_enabled", True) and get_gdrive_status().get("connected"):
-        start_background_upload(
+    if settings.get("gdrive_enabled", True):
+        gdrive_started = start_background_upload(
             session_id=session_id,
             branch_name=str(settings.get("branch_name", "Cabang")).replace(" ", "_"),
             root_folder_name=str(settings.get("gdrive_root_folder", "Ombra_PhotoBox_Sessions")),
             output_path=out_path,
             raw_paths=photo_paths,
-            render_digital=partial(render_drive_image, frame_cfg, frame_png, photo_paths, filter_name)
-            if settings["gdrive_high_res"] else None,
+            frame=frame_cfg if settings["gdrive_high_res"] else None,
+            filter_name=filter_name,
         )
-        gdrive_started = True
 
     return jsonify({
         "ok": True,
@@ -361,6 +375,31 @@ def api_session_qr(session_id: str) -> Response:
 
 def _valid_admin_pin(pin: str) -> bool:
     return bool(pin) and pin == str(load_settings().get("admin_pin", "1234"))
+
+
+@app.get("/api/recovery")
+def recovery_status():
+    return jsonify(available=bool(recovery.available()))
+
+
+@app.post("/api/recovery")
+def resume_session():
+    payload = request.get_json(silent=True) or {}
+    if not _valid_admin_pin(str(payload.get("pin", ""))):
+        return jsonify(ok=False, error="PIN Admin salah."), 401
+    saved = recovery.available()
+    if not saved:
+        return jsonify(ok=False, error="Sesi sudah berakhir atau foto tidak tersedia."), 404
+    return jsonify(ok=True, **saved)
+
+
+@app.post("/api/session/checkpoint")
+def checkpoint():
+    payload = request.get_json(silent=True) or {}
+    edit = payload.get("edit")
+    recovery.record(payload.get("session_id"), finish=payload.get("finish") is True,
+                    edit=edit if isinstance(edit, dict) else None)
+    return jsonify(ok=True)
 
 
 @app.route("/api/admin/login", methods=["POST"])
@@ -697,6 +736,7 @@ def main() -> None:
     parser.add_argument("--browser", action="store_true", help="Buka di browser standar")
     parser.add_argument("--no-browser", action="store_true", help="Jalankan server saja tanpa membuka UI")
     args = parser.parse_args()
+    start_queue()
 
     port = args.port if args.port > 0 else _find_free_port(args.host, preferred=5055)
     url = f"http://{args.host}:{port}"

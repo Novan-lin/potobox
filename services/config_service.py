@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import shutil
 import sys
+import threading
+from tempfile import NamedTemporaryFile
+from functools import wraps
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -114,17 +117,42 @@ def save_rfid_data(data: dict[str, Any]) -> None:
     _write_json(RFID_CARDS_PATH, data)
 
 
+def atomic_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8")
+    try:
+        with tmp:
+            json.dump(data, tmp, indent=2, ensure_ascii=False)
+        Path(tmp.name).replace(path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
+_log_lock = threading.RLock()
+
+
+def _locked_log(fn):
+    @wraps(fn)
+    def locked(*args, **kwargs):
+        with _log_lock:
+            return fn(*args, **kwargs)
+    return locked
+
+
+@_locked_log
 def load_sessions_log() -> list[dict[str, Any]]:
     data = _read_json(SESSIONS_LOG_PATH, {"sessions": []})
     return data.get("sessions", [])
 
 
+@_locked_log
 def append_session_log(entry: dict[str, Any]) -> None:
     sessions = load_sessions_log()
     sessions.insert(0, entry)
-    _write_json(SESSIONS_LOG_PATH, {"sessions": sessions[:200]})
+    atomic_json(SESSIONS_LOG_PATH, {"sessions": sessions[:200]})
 
 
+@_locked_log
 def update_session_log(session_id: str, patch: dict[str, Any]) -> None:
     sessions = load_sessions_log()
     updated = False
@@ -134,15 +162,16 @@ def update_session_log(session_id: str, patch: dict[str, Any]) -> None:
             updated = True
             break
     if updated:
-        _write_json(SESSIONS_LOG_PATH, {"sessions": sessions})
+        atomic_json(SESSIONS_LOG_PATH, {"sessions": sessions})
 
 
+@_locked_log
 def delete_session_log(session_id: str) -> dict[str, Any] | None:
     sessions = load_sessions_log()
     removed = next((s for s in sessions if s.get("session_id") == session_id), None)
     if removed is not None:
         remaining = [s for s in sessions if s.get("session_id") != session_id]
-        _write_json(SESSIONS_LOG_PATH, {"sessions": remaining})
+        atomic_json(SESSIONS_LOG_PATH, {"sessions": remaining})
     return removed
 
 
@@ -155,7 +184,12 @@ def archive_old_captures(retention_days: int = 30) -> None:
             today_folder.mkdir(parents=True, exist_ok=True)
             target = today_folder / item.name
             if not target.exists():
-                shutil.move(str(item), str(target))
+                try:
+                    shutil.move(str(item), str(target))
+                except PermissionError:
+                    # Windows can briefly lock a photo during a background upload.
+                    # Leave it in place and retry on the next archive pass.
+                    continue
 
     # Clean previews folder on new session
     for prev in PREVIEWS_DIR.iterdir():

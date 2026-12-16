@@ -122,13 +122,13 @@ class PhotoBoxTestCase(unittest.TestCase):
         self.assertEqual(sheet_4r.size, (1200, 1800))
 
     def test_gdrive_status_and_qr_endpoint(self) -> None:
-        from services.gdrive_service import _generate_qr_png
+        from services.gdrive_service import _generate_qr_png, CREDENTIALS_PATH
 
         res = self.client.get("/api/admin/gdrive/status")
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertTrue(data["ok"])
-        self.assertTrue(data["has_credentials"])
+        self.assertEqual(data["has_credentials"], CREDENTIALS_PATH.exists())
 
         qr_test = OUTPUTS_DIR / "QR_TEST_UNIT.png"
         _generate_qr_png("https://drive.google.com/drive/folders/test123", qr_test)

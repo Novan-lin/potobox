@@ -18,3 +18,4 @@ Readme.txt
 *.cab
 *.zip
 *.msi
+storage/runtime/

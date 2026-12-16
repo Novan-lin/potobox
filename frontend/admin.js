@@ -22,6 +22,8 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
     btn.classList.add("active");
     el(btn.dataset.tab).classList.remove("hidden");
+    if (btn.dataset.tab === "tabDevices") monitorDevices();
+    if (btn.dataset.tab === "tabHistory") loadHistory();
   };
 });
 
@@ -40,10 +42,41 @@ async function login() {
   el("pinInput").value = "";
   el("pinGate").classList.add("hidden");
   el("adminDashboard").classList.remove("hidden");
+  monitorDevices();
   await Promise.all([loadDevices(), loadHistory(), loadAdminData(), loadRfidCards(), loadVouchers()]);
 }
 
 /* 1. Devices & Ports */
+// Poll the configured devices only. Full USB scans and dropdowns remain manual.
+let pollingDevices = false;
+async function monitorDevices() {
+  if (pollingDevices || document.hidden || el("adminDashboard").classList.contains("hidden")
+      || el("tabDevices").classList.contains("hidden")) return;
+  pollingDevices = true;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6000);
+  const display = (id, label, info) => {
+    const node = el(id);
+    node.textContent = label + " · " + (info?.message || "Status tidak tersedia");
+    node.className = info?.ok && info.mode === "WINDOWS" ? "badge-ok" : "badge-warn";
+  };
+  try {
+    const res = await fetch("/api/health", { cache: "no-store", signal: controller.signal });
+    if (!res.ok) throw new Error();
+    const { camera, printer } = await res.json();
+    display("liveCamera", "Kamera", camera);
+    display("livePrinter", "Printer", printer);
+  } catch (_) {
+    display("liveCamera", "Kamera");
+    display("livePrinter", "Printer");
+  } finally {
+    el("healthTime").textContent = "Diperiksa " + new Date().toLocaleTimeString("id-ID");
+    clearTimeout(timeout);
+    pollingDevices = false;
+  }
+}
+setInterval(monitorDevices, 5000);
+
 async function loadDevices() {
   const res = await fetch("/api/admin/devices");
   const data = await res.json();
@@ -124,6 +157,9 @@ async function loadHistory() {
       if (print.naturalWidth) sizes.push("Cetak · " + print.naturalWidth + " × " + print.naturalHeight);
       if (s.drive_size) sizes.push("Drive · " + s.drive_size.join(" × "));
       else if (s.gdrive_status === "ready") sizes.push("Drive · Sama dengan cetak");
+      const status = {missing: "Foto sumber tidak ditemukan", queued: "Drive dalam antrean", retrying: "Drive menunggu unggah ulang",
+        not_connected: "Hubungkan ulang Drive", expired: "Antrean Drive kedaluwarsa"};
+      if (status[s.gdrive_status]) sizes.push(status[s.gdrive_status]);
       card.querySelector(".photo-sizes").textContent = sizes.join(" / ");
     };
     photo?.addEventListener("load", updateSizes);

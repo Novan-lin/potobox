@@ -193,7 +193,8 @@ function renderFramesGrid() {
 }
 
 async function startSession(method, uid = "") {
-  if (state.current !== "STANDBY_SCREEN" || el("exitDialog").open) return;
+  if (state.current !== "STANDBY_SCREEN" || el("exitDialog").open || el("exitBtn").disabled) return;
+  el("resumeBtn").disabled = true;
   el("exitBtn").disabled = true;
   try {
     const res = await fetch("/api/trigger/validate", {
@@ -206,6 +207,7 @@ async function startSession(method, uid = "") {
       showToast(data.error || "Gagal memulai sesi");
       return;
     }
+    el("resumeBtn").classList.add("hidden");
     state.sessionId = data.session_id;
     state.capturedPhotos = [];
     state.activeFilter = "original";
@@ -224,6 +226,7 @@ async function startSession(method, uid = "") {
     showToast("Koneksi ke server lokal gagal");
   } finally {
     el("exitBtn").disabled = false;
+    el("resumeBtn").disabled = false;
   }
 }
 
@@ -281,6 +284,7 @@ async function ensureWebcamStream() {
 
     const stream = await openWebcam(targetLabel, targetIdx, resolution);
     state.webrtcStream = stream;
+    stream.getVideoTracks()[0]?.addEventListener("ended", updateCameraStatus);
     state.webrtcCameraKey = cameraKey;
     state.webrtcOpenedAt = Date.now();
 
@@ -397,7 +401,8 @@ function capturePlan() {
 async function showPhotoReady() {
   const { totalShots, countdownSec } = capturePlan();
   el("readyStudioName").textContent = el("appTitle").textContent;
-  el("readyShots").textContent = totalShots + " foto";
+  el("readyShots").textContent = state.capturedPhotos.length
+    ? (totalShots - state.capturedPhotos.length) + " foto tersisa" : totalShots + " foto";
   el("readyCountdown").textContent = countdownSec + " detik tiap pose";
   switchScreen("PHOTO_READY");
 
@@ -416,10 +421,10 @@ async function showPhotoReady() {
 
 async function beginTimedCapture() {
   state.sessionDeadline = Date.now() + Number(state.settings.auto_proceed_seconds || 120) * 1000;
-  await runCaptureSession();
+  await runCaptureSession(true);
 }
 
-async function runCaptureSession() {
+async function runCaptureSession(resume = false) {
   if (!state.selectedFrame && state.frames.length > 0) {
     state.selectedFrame = state.frames[0];
   }
@@ -428,9 +433,9 @@ async function runCaptureSession() {
   await startLiveView();
 
   const { totalShots, countdownSec } = capturePlan();
-  state.capturedPhotos = [];
+  if (!resume) state.capturedPhotos = [];
 
-  for (let i = 1; i <= totalShots; i++) {
+  for (let i = state.capturedPhotos.length + 1; i <= totalShots; i++) {
     el("shotProgressBadge").textContent = `Foto ${i} dari ${totalShots}`;
     el("countdownOverlay").classList.remove("hidden");
 
@@ -462,10 +467,14 @@ async function runCaptureSession() {
   }
 
   stopLiveView();
+  if (!state.capturedPhotos.length) {
+    showToast("Belum ada foto. Periksa kamera lalu coba lagi.", 5000);
+    return showPhotoReady();
+  }
   enterPhotoEdit();
 }
 
-async function enterPhotoEdit() {
+async function enterPhotoEdit(saved = null) {
   await loadConfig();
   if (!state.selectedFrame && state.frames.length > 0) {
     state.selectedFrame = state.frames[0];
@@ -480,6 +489,11 @@ async function enterPhotoEdit() {
     state.slotAssignments.push(null);
   }
 
+  if (saved && saved.frame === state.selectedFrame.id && Array.isArray(saved.slots)
+      && saved.slots.length === slots) {
+    state.slotAssignments = saved.slots.map(name =>
+      state.capturedPhotos.some(p => p.filename === name) ? name : null);
+  }
   document.querySelectorAll("#filterRow .chip").forEach((c) => {
     c.classList.toggle("active", c.dataset.filter === state.activeFilter);
   });
@@ -491,7 +505,9 @@ async function enterPhotoEdit() {
   renderFramePreview();
   renderGallery();
   switchScreen("PHOTO_SELECTION_EDIT");
+  checkpoint();
   startEditTimer();
+  if (saved && state.activeFilter !== "original") applyFilterPreview(state.activeFilter);
 }
 
 function renderEditorFramesGrid() {
@@ -534,6 +550,7 @@ function selectFrameInEditor(frame) {
   Array.from(el("editorFramesGrid").children).forEach((button, index) => {
     button.setAttribute("aria-pressed", state.frames[index].id === frame.id);
   });
+  checkpoint();
   renderFramePreview();
   renderGallery();
 }
@@ -588,6 +605,7 @@ function renderFramePreview() {
     }
     box.onclick = () => {
       state.slotAssignments[idx] = null;
+      checkpoint();
       renderFramePreview();
       renderGallery();
     };
@@ -620,6 +638,7 @@ function renderGallery() {
       } else {
         state.slotAssignments[state.slotAssignments.length - 1] = photo.filename;
       }
+      checkpoint();
       renderFramePreview();
       renderGallery();
     };
@@ -637,6 +656,7 @@ function autoFillSlots() {
 
 async function applyFilterPreview(filterName) {
   state.activeFilter = filterName;
+  checkpoint();
   await Promise.all(
     state.capturedPhotos.map(async (p) => {
       try {
@@ -655,6 +675,7 @@ async function applyFilterPreview(filterName) {
 }
 
 async function submitPrint() {
+  if (state.current !== "PHOTO_SELECTION_EDIT") return;
   clearInterval(state.editTimer);
   autoFillSlots();
   const photos = state.slotAssignments.filter(Boolean);
@@ -702,6 +723,7 @@ async function submitPrint() {
   } catch (err) {
     el("printSpinner").classList.add("hidden");
     el("printStatusTitle").textContent = "Terjadi Kendala Cetak";
+    checkRecovery();
     showToast(err.message);
   }
 
@@ -733,6 +755,8 @@ function pollSessionQr(sessionId) {
         el("qrImg").src = `${qdata.qr_url}?t=${Date.now()}`;
         el("qrImg").classList.remove("hidden");
         el("qrStatusText").textContent = "Scan QR Code untuk Download Foto HD";
+      } else if (qdata.retrying) {
+        el("qrStatusText").textContent = "Drive tertunda. Unggah akan dicoba lagi otomatis.";
       } else if (qdata.error) {
         clearInterval(qrTimer);
         el("qrStatusText").textContent = "Upload Drive gagal (offline)";
@@ -745,8 +769,57 @@ function pollSessionQr(sessionId) {
 const exitDialog = el("exitDialog");
 const exitPin = el("pinInput");
 
-el("exitBtn").onclick = () => {
-  if (state.current !== "STANDBY_SCREEN") return;
+let saving = Promise.resolve();
+function checkpoint(finish = false) {
+  const body = JSON.stringify({
+    session_id: state.sessionId, finish,
+    edit: { frame: state.selectedFrame.id, slots: state.slotAssignments,
+      filter: state.activeFilter, copies: state.copies },
+  });
+  saving = saving.then(() => fetch("/api/session/checkpoint", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true,
+  })).catch(() => {});
+}
+
+async function checkRecovery() {
+  try {
+    const res = await fetch("/api/recovery", { cache: "no-store" });
+    el("resumeBtn").classList.toggle("hidden", !(await res.json()).available);
+  } catch (_) {}
+}
+
+async function resumeSession(saved) {
+  await loadConfig();
+  if (!state.frames.length) throw new Error();
+  state.sessionId = saved.session_id;
+  const edit = saved.edit;
+  state.selectedFrame = state.frames.find(f => f.id === edit?.frame) || state.frames[0];
+  state.copies = Number(edit?.copies || state.settings.default_copies || 1);
+  state.activeFilter = edit?.filter || "original";
+  state.capturedPhotos = saved.photos.map(filename => {
+    const url = "/captures/" + encodeURIComponent(filename);
+    return { filename, originalUrl: url, previewUrl: url };
+  });
+  el("resumeBtn").classList.add("hidden");
+  if ((edit && saved.photos.length) || saved.photos.length >= capturePlan().totalShots) {
+    state.sessionDeadline = Date.now() + Number(state.settings.auto_proceed_seconds || 120) * 1000;
+    await enterPhotoEdit(edit);
+  } else {
+    await showPhotoReady();
+  }
+}
+
+let recovering = false;
+el("resumeBtn").onclick = () => openPinDialog(true);
+el("exitBtn").onclick = () => openPinDialog(false);
+function openPinDialog(resume) {
+  if (state.current !== "STANDBY_SCREEN" || el("exitBtn").disabled) return;
+  recovering = resume;
+  el("exitTitle").textContent = resume ? "Pulihkan sesi terakhir?" : "Keluar dari PhotoBox?";
+  exitDialog.querySelector(".section-sub").textContent = resume
+    ? "Pastikan pelanggan yang sama masih di studio. Masukkan PIN Admin."
+    : "Masukkan PIN Studio Admin untuk menutup aplikasi.";
+  el("confirmExit").textContent = resume ? "Pulihkan sesi" : "Keluar Aplikasi";
   renderPinKeyboard();
   exitDialog.showModal();
 };
@@ -777,6 +850,20 @@ el("confirmExit").onclick = async () => {
   }
   el("confirmExit").disabled = el("cancelExit").disabled = true;
   try {
+    if (recovering) {
+      const response = await fetch("/api/recovery", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin }),
+      });
+      const saved = await response.json();
+      if (!saved.ok) {
+        el("pinError").textContent = saved.error;
+        if (response.status === 404) checkRecovery();
+        return;
+      }
+      await resumeSession(saved);
+      exitDialog.close();
+      return;
+    }
     if (window.pywebview?.api?.exit_app) {
       if (await window.pywebview.api.exit_app(pin)) return;
     } else {
@@ -794,7 +881,7 @@ el("confirmExit").onclick = async () => {
     }
     el("pinError").textContent = "PIN Admin salah. Coba lagi.";
   } catch (_) {
-    el("pinError").textContent = "Gagal menutup aplikasi. Coba lagi.";
+    el("pinError").textContent = recovering ? "Gagal memulihkan sesi. Coba lagi." : "Gagal menutup aplikasi. Coba lagi.";
   } finally {
     el("confirmExit").disabled = el("cancelExit").disabled = false;
   }
@@ -922,7 +1009,10 @@ el("btnReadyStart").onclick = () => {
   beginTimedCapture();
 };
 el("btnStartManual").onclick = () => startSession("MANUAL");
-el("btnCancelVoucher").onclick = () => switchScreen("STANDBY_SCREEN");
+el("btnCancelVoucher").onclick = () => {
+  switchScreen("STANDBY_SCREEN");
+  checkRecovery();
+};
 el("btnSubmitVoucher").onclick = () => submitVoucherCode();
 el("voucherInput").addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
@@ -933,6 +1023,7 @@ el("voucherInput").addEventListener("keydown", (e) => {
 el("btnBackToStandby").onclick = () => switchScreen("STANDBY_SCREEN");
 el("btnConfirmFrame").onclick = () => runCaptureSession();
 el("btnBackFromEdit").onclick = () => {
+  checkpoint(true);
   clearInterval(state.editTimer);
   stopLiveView();
   switchScreen("STANDBY_SCREEN");
@@ -943,6 +1034,7 @@ el("btnRetakeSession").onclick = () => {
 };
 el("btnAutoFill").onclick = () => {
   autoFillSlots();
+  checkpoint();
   renderFramePreview();
   renderGallery();
 };
@@ -967,6 +1059,7 @@ document.querySelectorAll("#copiesRow .chip").forEach((btn) => {
     document.querySelectorAll("#copiesRow .chip").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     state.copies = Number(btn.dataset.copies || 1);
+    checkpoint();
   };
 });
 
@@ -974,9 +1067,15 @@ window.addEventListener("pagehide", releaseWebcamStream);
 window.addEventListener("beforeunload", releaseWebcamStream);
 
 /* Init */
+checkRecovery();
 loadConfig();
 fetchHealth();
 setInterval(fetchHealth, 5000);
+navigator.mediaDevices?.addEventListener?.("devicechange", () => {
+  fetchHealth();
+  if (state.settings.camera_mode === "WEBCAM" && state.current === "STANDBY_SCREEN"
+      && !isStreamLive(state.webrtcStream)) ensureWebcamStream().catch(() => {});
+});
 setInterval(() => {
   if (lastCameraHealth?.mode === "WEBCAM") updateCameraStatus();
 }, 1000);
