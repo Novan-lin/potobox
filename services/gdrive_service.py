@@ -14,6 +14,7 @@ from typing import Any, Optional
 
 import qrcode
 
+from services import motion
 from services.config_service import (
     CAPTURES_DIR, CONFIG_DIR, FRAMES_DIR, OUTPUTS_DIR, STORAGE_DIR,
     atomic_json, load_settings, update_session_log,
@@ -113,7 +114,7 @@ def _upload_worker(
     output_path: Path,
     raw_paths: list[Path],
     render_digital: DriveRenderer | None = None,
-    *, retry=False,
+    *, retry=False, motion_mode="off", effect="original",
 ) -> bool:
     from googleapiclient.discovery import build
     from googleapiclient.http import MediaFileUpload, MediaIoBaseUpload
@@ -202,6 +203,17 @@ def _upload_worker(
                     media_body=media_raw,
                     fields="id",
                 ).execute()
+        # Publish the QR and photos first. Optional extras share the same retry job.
+        if motion_mode != "off" and output_path.exists():
+            for attachment in motion.ensure(session_id, raw_paths, output_path, motion_mode, effect):
+                if attachment.name in seen:
+                    continue
+                mime = "image/gif" if attachment.suffix == ".gif" else "video/mp4"
+                service.files().create(
+                    body={"name": attachment.name, "parents": [sub_id]},
+                    media_body=MediaFileUpload(str(attachment), mimetype=mime, resumable=False),
+                    fields="id",
+                ).execute()
         return True
     except Exception:
         logging.exception("Upload Drive tertunda untuk %s", session_id)
@@ -218,7 +230,7 @@ _worker = None
 
 
 def start_background_upload(session_id, branch_name, root_folder_name, output_path,
-                            raw_paths, frame, filter_name):
+                            raw_paths, frame, filter_name, motion_mode="off"):
     # A missing setup must not cause unrelated sessions to upload on first login.
     if not TOKEN_PATH.is_file() or not CREDENTIALS_PATH.is_file():
         return False
@@ -229,7 +241,7 @@ def start_background_upload(session_id, branch_name, root_folder_name, output_pa
     except OSError:
         logging.exception("Berkas Drive tidak tersedia")
         return False
-    job = dict(stamps=stamps, session_id=session_id, branch=branch_name, root=root_folder_name,
+    job = dict(motion_mode=motion_mode, stamps=stamps, session_id=session_id, branch=branch_name, root=root_folder_name,
                output=output_path.name, photos=[p.name for p in raw_paths],
                frame=frame, filter=filter_name, attempts=0, due=0, created=time.time())
     try:
@@ -284,7 +296,8 @@ def _process(path, settings):
     job["due"] = time.time() + min(300, 5 * 2 ** min(6, job["attempts"] - 1))
     atomic_json(path, job)
     if _upload_worker(sid, job["branch"], job["root"], output, photos, render,
-                      retry=job["attempts"] > 1):
+                      retry=job["attempts"] > 1, motion_mode=job.get("motion_mode", "off"),
+                      effect=job["filter"]):
         path.unlink(missing_ok=True)
 
 

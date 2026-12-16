@@ -18,3 +18,25 @@ Jangan hapus riwayat atau file foto yang masih menunggu unggahan. Antrean mengik
 ## Pemeriksaan sebelum buka
 
 Di **Studio Admin → Perangkat & Port**, status kios diperiksa sekitar lima detik sekali saat tab aktif. Gunakan **Scan Ulang Perangkat** untuk memperbarui daftar lengkap. Pastikan gambar bergerak di kios dan lakukan satu cetak uji 4R. Status USB tidak memastikan kertas atau tinta tersedia. EOS Webcam Utility dapat mengirim tampilan pengganti meski kamera fisik belum siap.
+
+## Pendapatan dan persediaan
+
+Buka **Studio Admin → Pendapatan & Stok**. Isi harga sesi termasuk satu lembar, harga tiap lembar tambahan, sisa kertas 4R, kapasitas tinta atau ribbon yang masih tersedia dalam satuan lembar 4R, dan batas peringatan. Ketuk angka untuk membuka papan angka lalu tekan **Terapkan** dan **Simpan tarif & stok**. Stok kosong berarti pemantauan belum aktif. Angka nol berarti habis.
+
+- Laporan memakai tanggal lokal komputer. Pilih tanggal untuk melihat rekap satu hari beserta total bulan tersebut. Kartu stok selalu menunjukkan saldo saat ini.
+- Pencatatan dimulai setelah pembaruan. Tarif awal Rp0. Mengubah tarif hanya memengaruhi sesi berikutnya. Riwayat lama tidak dihitung mundur. Estimasi belum memperhitungkan pembayaran, diskon atau pengembalian dana.
+- Satu cetakan berisi dua strip memakai satu lembar 4R. Cetak ulang dan tes cetak juga memakai stok, tanpa menambah pendapatan. Simulasi tidak dicatat.
+- Aplikasi menghitung pekerjaan yang diterima antrean cetak Windows. Kertas macet, pembatalan di printer, pembersihan tinta dan cetak dari aplikasi lain perlu dikoreksi manual. Peringatan stok tidak memblokir sesi.
+- Database lokal tersimpan di `storage/runtime/studio.sqlite3`. Cadangkan saat aplikasi ditutup, terutama bila mengganti folder instalasi. Menghapus foto dari riwayat tidak menghapus catatan pendapatan.
+
+## DSLR USB
+
+Pastikan model kamera mendukung pengambilan foto melalui digiCamControl. Tutup EOS Webcam Utility dan aplikasi lain yang menggunakan kamera. Sambungkan USB, pilih JPEG resolusi penuh dan transfer ke PC. Jalankan digiCamControl, aktifkan Webserver, lalu cek URL tersimpan di **Pengaturan & RFID**. Bila pengaturan folder otomatis tidak didukung, arahkan folder sesi digiCamControl ke `storage/captures` milik instalasi PhotoBox ini.
+
+Gunakan **Tes DSLR USB** sebelum mengubah mode kios. Periksa pratinjau, resolusi aktual dan ukuran file. Bila berhasil, pilih **DSLR USB · Foto asli via digiCamControl**, simpan, lalu uji sesi lengkap termasuk live view. Jika perangkat tidak kompatibel, pilih kembali opsi webcam sebelumnya. Resolusi tetap mengikuti pengaturan kamera.
+
+## GIF dan Boomerang
+
+Di **Pengaturan & RFID**, pilih **Animasi dari pose terpilih**, lalu simpan. Fitur ini awalnya nonaktif. Pilih setidaknya dua foto berbeda dalam bingkai. GIF memutar pose secara berurutan. MP4 mengulang pose maju dan mundur. Keduanya dibuat dari foto terpilih dengan filter sesi, tanpa merekam video langsung atau suara.
+
+Hasil dibuat setelah perintah cetak dan tersedia melalui **Jejak & Riwayat Foto**. Segarkan riwayat bila proses belum selesai. Bila Drive aktif dan sudah terhubung, file menyusul di folder QR yang sama. Bila MP4 gagal dibuat, periksa dukungan codec OpenCV di PC dan gunakan GIF sementara.

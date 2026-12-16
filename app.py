@@ -6,6 +6,7 @@ import argparse
 import atexit
 import base64
 import json
+import secrets
 import socket
 import threading
 import time
@@ -16,10 +17,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from flask import Flask, Response, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, request, send_from_directory, session
 from PIL import Image
 
-from services import recovery
+from services import motion, recovery, studio
 from services.camera_service import (
     capture_photo,
     check_camera_health,
@@ -71,6 +72,7 @@ ensure_directories()
 
 app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
+app.secret_key = secrets.token_bytes(32)
 _LAST_OUTPUT_FILE: Path | None = None
 
 
@@ -91,6 +93,7 @@ def _get_last_output() -> Path | None:
 
 @app.route("/")
 def serve_kiosk() -> Response:
+    session.pop("studio", None)
     return send_from_directory(str(FRONTEND_DIR), "index.html")
 
 
@@ -248,13 +251,21 @@ def api_camera_capture() -> tuple[Response, int] | Response:
     session_id = str(payload.get("session_id") or f"SES-{uuid.uuid4().hex[:6].upper()}")
     shot_index = int(payload.get("shot_index", 1))
     settings = load_settings()
+    if session_id == "ADMIN-TEST" and payload.get("dslr_test") is True:
+        settings["camera_mode"] = "DIGICAMCONTROL"
 
     try:
         saved_path = capture_photo(settings, session_id=session_id, shot_index=shot_index)
+        info = {}
+        if settings["camera_mode"] == "DIGICAMCONTROL":
+            with Image.open(saved_path) as photo:
+                info = {"camera": str(photo.getexif().get(272, "DSLR USB")),
+                        "bytes": saved_path.stat().st_size}
         recovery.record(session_id, shot=(shot_index, saved_path.name))
         return jsonify({
             "ok": True,
             "filename": saved_path.name,
+            **info,
             "url": f"/captures/{saved_path.name}",
         })
     except Exception as exc:
@@ -333,6 +344,7 @@ def api_print() -> tuple[Response, int] | Response:
     settings = load_settings()
     print_result = print_image(out_path, settings, copies=copies)
 
+    studio.record_print(print_result, "session")
     recovery.record(session_id, finish=True)
     append_session_log({
         "session_id": session_id,
@@ -347,6 +359,8 @@ def api_print() -> tuple[Response, int] | Response:
         "print_status": print_result.get("status", "unknown"),
     })
 
+    mode = settings.get("motion_mode", "off")
+    motion.start(session_id, photo_paths, out_path, mode, filter_name)
     gdrive_started = False
     if settings.get("gdrive_enabled", True):
         gdrive_started = start_background_upload(
@@ -356,7 +370,7 @@ def api_print() -> tuple[Response, int] | Response:
             output_path=out_path,
             raw_paths=photo_paths,
             frame=frame_cfg if settings["gdrive_high_res"] else None,
-            filter_name=filter_name,
+            filter_name=filter_name, motion_mode=mode,
         )
 
     return jsonify({
@@ -407,8 +421,25 @@ def api_admin_login() -> tuple[Response, int] | Response:
     payload: dict[str, Any] = request.get_json(silent=True) or {}
     pin = str(payload.get("pin", ""))
     if _valid_admin_pin(pin):
+        if payload.get("studio") is True:
+            session["studio"] = True
         return jsonify({"ok": True})
     return jsonify({"ok": False, "error": "PIN Admin salah."}), 401
+
+
+@app.route("/api/admin/studio", methods=["GET", "POST"])
+def admin_studio():
+    if not session.get("studio"):
+        return jsonify(ok=False, error="Masuk kembali ke Studio Admin."), 401
+    try:
+        if request.method == "POST":
+            return jsonify(ok=True, settings=studio.configure(request.get_json(silent=True) or {}))
+        return jsonify(ok=True, **studio.report(request.args.get("date")))
+    except ValueError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    except Exception:
+        app.logger.exception("Pencatatan studio tidak tersedia")
+        return jsonify(ok=False, error="Data studio tidak tersedia. Periksa penyimpanan lokal."), 503
 
 
 @app.route("/api/admin/settings", methods=["GET", "POST"])
@@ -429,6 +460,8 @@ def api_admin_settings() -> tuple[Response, int] | Response:
         })
 
     payload: dict[str, Any] = request.get_json(silent=True) or {}
+    if payload.get("motion_mode", "off") not in ("off", "gif", "mp4", "both"):
+        return jsonify(ok=False, error="Format animasi tidak valid."), 400
     if payload.get("webcam_resolution", "720p") not in ("auto", "720p", "1080p", "2160p"):
         return jsonify({"ok": False, "error": "Resolusi kamera tidak valid"}), 400
     if payload.get("webcam_jpeg_quality", 95) not in (95, 100) or not isinstance(payload.get("gdrive_high_res", False), bool):
@@ -526,6 +559,7 @@ def api_admin_reprint() -> tuple[Response, int] | Response:
         return jsonify({"ok": False, "error": "File hasil cetak tidak ditemukan."}), 404
     settings = load_settings()
     result = print_image(target, settings, copies=1)
+    studio.record_print(result, "reprint")
     return jsonify({"ok": True, "print": result, "file": target.name})
 
 
@@ -547,7 +581,10 @@ def api_admin_delete_history(session_id: str) -> tuple[Response, int] | Response
         return jsonify({"ok": False, "error": "Sesi tidak ditemukan."}), 404
     out_file = removed.get("output_file")
     if out_file:
-        (OUTPUTS_DIR / Path(out_file).name).unlink(missing_ok=True)
+        output = OUTPUTS_DIR / Path(out_file).name
+        output.unlink(missing_ok=True)
+        for attachment in motion.files_for(output, "both"):
+            attachment.unlink(missing_ok=True)
     return jsonify({"ok": True})
 
 
@@ -687,6 +724,7 @@ def preview_or_test_frame() -> tuple[Response, int] | Response:
             path = Path(temp) / "Tes-Bingkai-4R.jpg"
             sample.save(path, "JPEG", quality=96, dpi=(300, 300))
             result = print_image(path, load_settings(), copies=1)
+            studio.record_print(result, "test")
             return jsonify(ok=True, status=result["status"])
     except Exception:
         app.logger.exception("Tes cetak 4R gagal")

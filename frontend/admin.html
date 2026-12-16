@@ -45,11 +45,68 @@
     <section id="adminDashboard" class="hidden">
       <nav class="admin-tabs">
         <button class="tab-btn active" data-tab="tabDevices">Perangkat &amp; Port</button>
+        <button class="tab-btn" data-tab="tabStudio">Pendapatan &amp; Stok <span id="stockAlert" class="hidden">!</span></button>
         <button class="tab-btn" data-tab="tabHistory">Jejak &amp; Riwayat Foto</button>
         <button class="tab-btn" data-tab="tabFrames">Kelola &amp; Tambah Bingkai</button>
         <button class="tab-btn" data-tab="tabVouchers">Voucher &amp; Kode Akses</button>
         <button class="tab-btn" data-tab="tabSettings">Pengaturan &amp; RFID</button>
       </nav>
+
+      <div id="tabStudio" class="tab-panel hidden">
+        <div class="section-header">
+          <div>
+            <h2>Ringkasan studio</h2>
+            <p class="section-sub">Estimasi dari tarif saat sesi dicetak. Belum terhubung ke pembayaran.</p>
+          </div>
+          <div class="studio-date">
+            <input type="date" id="studioDate" aria-label="Tanggal laporan" />
+            <button class="btn btn-secondary" id="studioToday">Hari ini</button>
+            <button class="btn btn-secondary" id="studioRefresh">Muat ulang</button>
+          </div>
+        </div>
+        <div class="studio-stats">
+          <div><span id="dayLabel">Harian</span><strong id="dayTotal">—</strong><span id="dayCount"></span></div>
+          <div><span id="monthLabel">Bulanan</span><strong id="monthTotal">—</strong><span id="monthCount"></span></div>
+          <div id="paperCard"><span>Kertas 4R</span><strong id="paperLeft">—</strong><span id="paperLabel"></span></div>
+          <div id="inkCard"><span>Estimasi tinta</span><strong id="inkLeft">—</strong><span id="inkLabel"></span></div>
+        </div>
+        <div class="admin-grid">
+          <div class="card-subtle">
+            <h3>Rekap harian</h3>
+            <p class="section-sub" id="studioPeriod"></p>
+            <div class="studio-scroll">
+              <table class="data-table">
+                <thead><tr><th>Tgl</th><th>Sesi</th><th>4R</th><th>Estimasi</th></tr></thead>
+                <tbody id="studioRows"></tbody>
+              </table>
+            </div>
+            <p class="section-sub">Cetak ulang dan tes cetak hanya mengurangi stok. Simulasi tidak dihitung.</p>
+          </div>
+          <form class="card-subtle" id="studioForm">
+            <h3>Tarif &amp; stok saat ini</h3>
+            <div class="field-row">
+              <div class="field"><label for="price">Sesi + 1 lembar (Rp)</label><input id="price" required /></div>
+              <div class="field"><label for="extra">Lembar tambahan (Rp)</label><input id="extra" required /></div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label for="paper">Sisa kertas 4R</label><input id="paper" placeholder="Belum diatur" /></div>
+              <div class="field"><label for="ink">Sisa tinta (lembar 4R)</label><input id="ink" placeholder="Belum diatur" /></div>
+            </div>
+            <div class="field"><label for="warning">Ingatkan saat sisa ≤ (lembar)</label><input id="warning" required /></div>
+            <p class="section-sub">Isi sisa cetakan sesuai kapasitas tinta atau ribbon. Koreksi setelah isi ulang atau cetak gagal. Kosongkan stok untuk mematikan pemantauan.</p>
+            <button type="submit" class="btn btn-primary" id="saveStudio" disabled>Simpan tarif &amp; stok</button>
+          </form>
+        </div>
+        <dialog id="studioPad" class="card">
+          <h3 id="padTitle"></h3>
+          <output id="padNumber"></output>
+          <div id="padKeys"></div>
+          <div class="studio-date">
+            <button class="btn btn-secondary" id="padCancel">Batal</button>
+            <button class="btn btn-primary" id="padApply">Terapkan</button>
+          </div>
+        </dialog>
+      </div>
 
       <!-- TAB 1: DEVICES & PORTS -->
       <div id="tabDevices" class="tab-panel">
@@ -321,7 +378,7 @@
               <select id="cfgCameraMode">
                 <option value="WEBCAM">WEBCAM (Integrated / USB Camera)</option>
                 <option value="MOCK">MOCK (Simulasi Studio)</option>
-                <option value="DIGICAMCONTROL">DIGICAMCONTROL (DSLR USB)</option>
+                <option value="DIGICAMCONTROL">DSLR USB · Foto asli via digiCamControl</option>
               </select>
             </div>
             <div class="field">
@@ -348,7 +405,18 @@
             </div>
             <p class="section-sub" style="margin-bottom:14px">Untuk webcam dan EOS Webcam Utility. Gunakan Test Capture untuk melihat resolusi yang diberikan kamera.</p>
             <div class="field">
+              <label for="cfgMotion">Animasi dari pose terpilih</label>
+              <select id="cfgMotion">
+                <option value="off">Nonaktif</option>
+                <option value="gif">GIF</option>
+                <option value="mp4">Boomerang MP4</option>
+                <option value="both">GIF dan Boomerang MP4</option>
+              </select>
+              <small>Minimal dua pose berbeda. Hasil tersedia di Riwayat Foto dan folder Drive sesi jika Drive terhubung.</small>
+            </div>
+            <div class="field">
               <label>URL digiCamControl</label>
+              <small>Tutup EOS Webcam Utility. Aktifkan Webserver digiCamControl dan transfer JPEG ke PC. Tes DSLR memakai URL tersimpan dan tidak mengubah mode kios.</small>
               <input id="cfgDigicamUrl" type="text" />
             </div>
             <div class="field-row">
@@ -359,6 +427,7 @@
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
               <button id="btnSaveSettings" class="btn btn-primary">Simpan Pengaturan</button>
               <button id="btnTestCapture" class="btn btn-secondary">Test Capture</button>
+              <button id="btnTestDslr" class="btn btn-secondary">Tes DSLR USB</button>
               <button id="btnStartDigicam" class="btn btn-secondary">Jalankan digiCamControl</button>
             </div>
             <p id="testCaptureInfo" class="section-sub" role="status" style="margin-top:12px"></p>
@@ -428,5 +497,6 @@
   <script src="/pin-keyboard.js"></script>
   <script src="/webcam.js"></script>
   <script src="/admin.js"></script>
+  <script src="/studio.js"></script>
 </body>
 </html>

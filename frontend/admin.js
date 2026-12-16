@@ -23,6 +23,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.classList.add("active");
     el(btn.dataset.tab).classList.remove("hidden");
     if (btn.dataset.tab === "tabDevices") monitorDevices();
+    if (btn.dataset.tab === "tabStudio") loadStudio();
     if (btn.dataset.tab === "tabHistory") loadHistory();
   };
 });
@@ -32,7 +33,7 @@ async function login() {
   const res = await fetch("/api/admin/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ pin }),
+    body: JSON.stringify({ pin, studio: true }),
   });
   if (!res.ok) {
     el("pinError").textContent = "PIN Admin salah";
@@ -43,6 +44,7 @@ async function login() {
   el("pinGate").classList.add("hidden");
   el("adminDashboard").classList.remove("hidden");
   monitorDevices();
+  loadStudio();
   await Promise.all([loadDevices(), loadHistory(), loadAdminData(), loadRfidCards(), loadVouchers()]);
 }
 
@@ -149,10 +151,19 @@ async function loadHistory() {
       </div>
     `;
     card.querySelector(".history-frame-name").textContent = s.frame_name + " (" + s.copies + "x)";
+    for (const file of s.motion || []) {
+      const link = document.createElement("a");
+      link.className = "btn btn-secondary btn-sm";
+      link.href = "/outputs/" + encodeURIComponent(file);
+      link.download = file;
+      link.textContent = file.endsWith(".gif") ? "Unduh GIF" : "Unduh MP4";
+      card.querySelector(".btn-del-item").before(link);
+    }
     const photo = card.querySelector(".raw-strip img");
     const print = card.querySelector(".history-thumb");
     const updateSizes = () => {
       const sizes = [];
+      if (s.motion_failed) sizes.push("Sebagian animasi gagal dibuat");
       if (photo?.naturalWidth) sizes.push("Foto 1 · " + photo.naturalWidth + " × " + photo.naturalHeight);
       if (print.naturalWidth) sizes.push("Cetak · " + print.naturalWidth + " × " + print.naturalHeight);
       if (s.drive_size) sizes.push("Drive · " + s.drive_size.join(" × "));
@@ -436,6 +447,7 @@ async function loadAdminData() {
   el("cfgTriggerMode").value = s.trigger_mode;
   el("cfgRfidMode").value = s.rfid_validation_mode;
   el("cfgCameraMode").value = s.camera_mode;
+  el("cfgMotion").value = s.motion_mode || "off";
   el("cfgResolution").value = s.webcam_resolution;
   el("cfgJpegQuality").value = String(s.webcam_jpeg_quality);
   el("cfgDriveHighRes").value = String(s.gdrive_high_res);
@@ -514,6 +526,7 @@ function readSettings() {
     trigger_mode: el("cfgTriggerMode").value,
     rfid_validation_mode: el("cfgRfidMode").value,
     camera_mode: el("cfgCameraMode").value,
+    motion_mode: el("cfgMotion").value,
     webcam_resolution: el("cfgResolution").value,
     webcam_jpeg_quality: Number(el("cfgJpegQuality").value),
     gdrive_high_res: el("cfgDriveHighRes").value === "true",
@@ -678,18 +691,20 @@ el("btnUploadFrame").onclick = async () => {
   }
 };
 
-el("btnTestCapture").onclick = async () => {
+el("btnTestDslr").onclick = () => testCamera(true);
+el("btnTestCapture").onclick = () => testCamera(el("cfgCameraMode").value === "DIGICAMCONTROL");
+async function testCamera(dslr) {
   const info = el("testCaptureInfo");
   const img = el("testCaptureImg");
   const button = el("btnTestCapture");
-  button.disabled = true;
+  el("btnTestDslr").disabled = button.disabled = true;
   img.classList.add("hidden");
   info.textContent = "Menguji kamera…";
   let stream;
   try {
     let res;
     let source = "Foto uji";
-    if (el("cfgCameraMode").value === "WEBCAM" && navigator.mediaDevices?.getUserMedia) {
+    if (!dslr && el("cfgCameraMode").value === "WEBCAM" && navigator.mediaDevices?.getUserMedia) {
       const settings = readSettings();
       stream = await openWebcam(settings.webcam_label, settings.webcam_index, settings.webcam_resolution);
       const video = document.createElement("video");
@@ -707,11 +722,12 @@ el("btnTestCapture").onclick = async () => {
       res = await fetch("/api/camera/capture", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: "ADMIN-TEST", shot_index: 1 }),
+        body: JSON.stringify({ session_id: "ADMIN-TEST", shot_index: 1, dslr_test: dslr }),
       });
     }
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || "Test capture gagal");
+    if (data.camera) source = data.camera + " · " + (data.bytes / 1048576).toFixed(1) + " MB";
     img.src = data.url;
     await img.decode();
     img.classList.remove("hidden");
@@ -720,7 +736,7 @@ el("btnTestCapture").onclick = async () => {
     info.textContent = "Gagal menguji kamera. " + err.message;
   } finally {
     stream?.getTracks().forEach((t) => t.stop());
-    button.disabled = false;
+    el("btnTestDslr").disabled = button.disabled = false;
   }
 };
 

@@ -1362,3 +1362,44 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Studio reporting */
+#stockAlert { margin-left: 6px; background: #b83a21; color: white; border-radius: 50%; width: 20px; line-height: 20px; }
+#tabStudio h2 { font-size: 21px; }
+#tabStudio h3 { font-size: 16px; margin-bottom: 12px; }
+.studio-date { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.studio-date input { min-height: 44px; width: auto; }
+.studio-stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; margin: 16px 0; }
+.studio-stats > div { border: 1px solid var(--border); background: white; border-radius: 18px; padding: 18px; font-size: 13px; color: var(--ink-muted); }
+.studio-stats strong { display: block; font-size: clamp(19px,2vw,28px); margin: 5px 0; letter-spacing: -.04em; color: var(--ink); overflow-wrap: anywhere; }
+.studio-stats > div:first-child { background: #105335; color: #d4efda; }
+.studio-stats > div:first-child strong { color: #fff; }
+.studio-stats > .low-stock { background: #fff5e9; border-color: #edc69d; color: #883d13; }
+.studio-scroll { overflow-y: auto; max-height: 360px; margin: 10px 0; }
+#tabStudio table { font-variant-numeric: tabular-nums; }
+#tabStudio tr > :last-child { width: 43%; text-align: right; }
+#tabStudio .selected-day { background: #dbf4e4; }
+#saveStudio { margin-top: 14px; width: 100%; }
+#studioPad { margin: auto; width: min(360px,94vw); max-height: 96vh; padding: 20px; color: var(--ink); }
+#studioPad::backdrop { background: #09251880; }
+#padNumber { display: block; text-align: right; font-size: 25px; padding: 8px; background: var(--surface-muted); }
+#padKeys { display: grid; grid-template-columns: repeat(3,1fr); gap: 7px; margin: 12px 0; }
+#padKeys button { padding: 10px 4px; }
+#studioPad .studio-date button { flex: 1; }
+@media(max-width: 960px) {
+  .studio-stats { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .studio-stats > div { padding: 12px; }
+}
+@media(max-width: 520px) {
+  #tabStudio .field-row { grid-auto-flow: row; }
+  #tabStudio .data-table :is(th,td) { padding-inline: 3px; font-size: 12px; }
+}
+.studio-date input[type="date"] {
+  background: var(--surface);
+  color: var(--ink);
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  font: inherit;
+  font-size: 14px;
+}

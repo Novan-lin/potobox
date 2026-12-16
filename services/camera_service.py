@@ -22,6 +22,7 @@ try:
 except ImportError:
     HAS_CV2 = False
 
+_DSLR_LOCK = threading.Lock()
 _WEBCAM_LOCK = threading.Lock()
 _WEBCAM_CAP: Any = None
 _WEBCAM_INDEX: int | None = None
@@ -257,6 +258,46 @@ def get_liveview_jpeg(settings: dict[str, Any]) -> bytes:
     return buf.getvalue()
 
 
+def _capture_dslr(settings: dict[str, Any], shot_index: int) -> Path:
+    """Trigger one tethered exposure, then accept only a complete new camera file."""
+    url = settings.get("digicam_url", "http://127.0.0.1:5513").rstrip("/")
+    with _DSLR_LOCK:
+        try:
+            requests.get(f"{url}/", params={"slc": "set", "param1": "session.folder",
+                                            "param2": str(CAPTURES_DIR)}, timeout=2.0)
+        except requests.RequestException:
+            # Some setups already use this folder but do not expose the set command.
+            pass
+        existing = {p.name for p in CAPTURES_DIR.iterdir()}
+        response = requests.get(f"{url}/?CMD=Capture", timeout=10.0)
+        response.raise_for_status()
+        deadline = time.monotonic() + 15
+        previous = {}
+        while time.monotonic() < deadline:
+            for path in CAPTURES_DIR.iterdir():
+                if path.name in existing or path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
+                    continue
+                try:
+                    stat = path.stat()
+                    stamp = (stat.st_size, stat.st_mtime_ns)
+                    if not stat.st_size or previous.get(path) != stamp:
+                        previous[path] = stamp
+                        continue
+                    with Image.open(path) as photo:
+                        photo.load()
+                        if photo.format not in {"JPEG", "PNG"}:
+                            continue
+                    # Keep the native bytes. Unique names avoid DSLR counter rollovers.
+                    dest = CAPTURES_DIR / f"DSLR_{time.time_ns()}_{shot_index}{path.suffix.lower()}"
+                    path.rename(dest)
+                    return dest
+                except (OSError, ValueError, SyntaxError):
+                    # The camera can still be transferring or holding the file open.
+                    continue
+            time.sleep(0.2)
+        raise TimeoutError("Foto DSLR belum diterima. Pilih JPEG, transfer ke PC, dan cek folder captures.")
+
+
 def capture_photo(settings: dict[str, Any], session_id: str, shot_index: int) -> Path:
     """Capture a full-resolution photo and return the saved file path."""
     CAPTURES_DIR.mkdir(parents=True, exist_ok=True)
@@ -278,28 +319,7 @@ def capture_photo(settings: dict[str, Any], session_id: str, shot_index: int) ->
         return out_path
 
     if mode == "DIGICAMCONTROL":
-        url = settings.get("digicam_url", "http://127.0.0.1:5513").rstrip("/")
-        # Ensure digiCamControl saves into our captures folder
-        try:
-            requests.get(
-                f"{url}/",
-                params={"slc": "set", "param1": "session.folder", "param2": str(CAPTURES_DIR)},
-                timeout=2.0,
-            )
-        except requests.RequestException:
-            pass
-
-        existing = {p.name for p in CAPTURES_DIR.iterdir() if p.is_file()}
-        resp = requests.get(f"{url}/?CMD=Capture", timeout=10.0)
-        resp.raise_for_status()
-
-        deadline = time.time() + 10.0
-        while time.time() < deadline:
-            for p in sorted(CAPTURES_DIR.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
-                if p.is_file() and p.name not in existing and p.suffix.lower() in {".jpg", ".jpeg", ".png"}:
-                    return p
-            time.sleep(0.25)
-        raise TimeoutError("Kamera DSLR tidak menyimpan foto baru dalam 10 detik.")
+        return _capture_dslr(settings, shot_index)
 
     filename = f"{session_id}_shot_{shot_index}_{int(time.time() * 1000)}.jpg"
     out_path = CAPTURES_DIR / filename

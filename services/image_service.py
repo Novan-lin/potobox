@@ -15,6 +15,8 @@ VALID_FILTERS = ("original", "bw", "warm", "fresh_green")
 
 def apply_filter(img: Image.Image, filter_name: str) -> Image.Image:
     """Apply color filter identically for both preview and 300 DPI print."""
+    if img.getexif().get(274, 1) != 1:
+        img = ImageOps.exif_transpose(img)
     rgb = img.convert("RGB")
     key = (filter_name or "original").lower()
 
@@ -109,7 +111,10 @@ def render_drive_image(
     scale = min(3.0, sqrt(12_000_000 / (width * height)))
     for index, slot in enumerate(frame_cfg["slots"]):
         with Image.open(photo_paths[index % len(photo_paths)]) as photo:
-            scale = min(scale, photo.width / int(slot["w"]), photo.height / int(slot["h"]))
+            w, h = photo.size
+            if photo.getexif().get(274, 1) in (5, 6, 7, 8):
+                w, h = h, w
+            scale = min(scale, w / int(slot["w"]), h / int(slot["h"]))
         if scale <= 1:
             return None
 
