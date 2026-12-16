@@ -29,13 +29,14 @@
 
     <!-- PIN Gate -->
     <section id="pinGate" class="screen">
-      <div class="card" style="max-width: 400px; margin: 0 auto; width: 100%;">
+      <div class="card pin-card">
         <h2 style="font-size: 20px; margin-bottom: 6px;">Akses Studio Admin</h2>
-        <p style="color: var(--ink-muted); font-size: 13.5px; margin-bottom: 18px;">Masukkan PIN untuk mengelola studio</p>
+        <p style="color: var(--ink-muted); font-size: 13.5px; margin-bottom: 18px;">Masukkan PIN lewat layar sentuh atau keyboard</p>
         <div class="field">
-          <label for="pinInput">PIN Admin</label>
-          <input id="pinInput" type="password" maxlength="8" placeholder="••••" autofocus />
+          <label for="pinInput">PIN Admin <span id="pinError" role="alert"></span></label>
+          <input id="pinInput" type="password" inputmode="none" maxlength="8" placeholder="••••" autofocus />
         </div>
+        <div id="pinKeyboard" class="touch-keyboard" role="group" aria-label="Keyboard PIN Admin"></div>
         <button id="btnLogin" class="btn btn-primary" style="width: 100%;">Masuk</button>
       </div>
     </section>

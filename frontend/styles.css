@@ -926,6 +926,46 @@ body {
   box-shadow: var(--shadow-lg);
 }
 
+/* Studio Admin PIN */
+.pin-card {
+  width: 100%;
+  max-width: 738px;
+  margin: 0 auto;
+}
+
+#pinError {
+  float: right;
+  color: #b91c1c;
+}
+
+#pinInput {
+  text-align: center;
+  font-size: 20px;
+  letter-spacing: 0.35em;
+}
+
+#pinKeyboard {
+  margin-bottom: 16px;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+#pinKeyboard .kb-key {
+  min-width: 0;
+  padding: 0;
+}
+
+#pinKeyboard .kb-row:last-child button {
+  max-width: none;
+}
+
+@media (max-height: 680px), (max-width: 740px) {
+  .pin-card { padding: 14px; }
+  #pinKeyboard { padding: 6px; gap: 5px; margin-bottom: 10px; }
+  #pinKeyboard .kb-row { gap: 3px; }
+  #pinKeyboard .kb-key { height: 44px; }
+}
+
 /* Voucher Gate & On-Screen Touchscreen Keyboard */
 .voucher-card {
   max-width: 760px;

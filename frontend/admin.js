@@ -26,6 +26,50 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
   };
 });
 
+function renderPinKeyboard(uppercase = true) {
+  const keyboard = el("pinKeyboard");
+  const input = el("pinInput");
+  const rows = [
+    [..."1234567890"],
+    [..."QWERTYUIOP"],
+    [..."ASDFGHJKL#"],
+    [uppercase ? "abc" : "ABC", ..."ZXCVBNM", "-", "@"],
+    ["Hapus semua", "Spasi", "⌫"],
+  ];
+
+  keyboard.replaceChildren();
+  for (const keys of rows) {
+    const row = document.createElement("div");
+    row.className = "kb-row";
+    for (const key of keys) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "kb-key";
+      const value = uppercase || key.length > 1 ? key : key.toLowerCase();
+      button.textContent = value;
+      if (key.length > 1 || key === "⌫") button.classList.add("wide");
+      if (key === "⌫") button.setAttribute("aria-label", "Hapus satu karakter");
+      button.onclick = () => {
+        el("pinError").textContent = "";
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        if (key === "abc" || key === "ABC") {
+          renderPinKeyboard(!uppercase);
+        } else if (key === "Hapus semua") {
+          input.value = "";
+        } else if (key === "⌫") {
+          input.setRangeText("", start === end ? Math.max(0, start - 1) : start, end, "end");
+        } else if (input.value.length - (end - start) < input.maxLength) {
+          input.setRangeText(key === "Spasi" ? " " : value, start, end, "end");
+        }
+        input.focus({ preventScroll: true });
+      };
+      row.appendChild(button);
+    }
+    keyboard.appendChild(row);
+  }
+}
+
 async function login() {
   const pin = el("pinInput").value.trim();
   const res = await fetch("/api/admin/login", {
@@ -33,7 +77,12 @@ async function login() {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ pin }),
   });
-  if (!res.ok) return showToast("PIN Admin salah");
+  if (!res.ok) {
+    el("pinError").textContent = "PIN Admin salah";
+    el("pinInput").select();
+    return;
+  }
+  el("pinInput").value = "";
   el("pinGate").classList.add("hidden");
   el("adminDashboard").classList.remove("hidden");
   await Promise.all([loadDevices(), loadHistory(), loadAdminData(), loadRfidCards(), loadVouchers()]);
@@ -380,7 +429,9 @@ async function loadRfidCards() {
 }
 
 /* Bindings */
+renderPinKeyboard();
 el("btnLogin").onclick = login;
+el("pinInput").addEventListener("input", () => { el("pinError").textContent = ""; });
 el("pinInput").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
 el("btnScanDevices").onclick = loadDevices;
 el("btnRefreshHistory").onclick = loadHistory;
