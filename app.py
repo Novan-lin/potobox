@@ -10,6 +10,7 @@ import time
 import uuid
 import webbrowser
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -50,7 +51,9 @@ from services.gdrive_service import (
     get_session_qr_status,
     start_background_upload,
 )
-from services.image_service import VALID_FILTERS, compose_print_image, detect_white_slots, generate_filtered_preview
+from services.image_service import (
+    VALID_FILTERS, compose_print_image, detect_white_slots, generate_filtered_preview, render_drive_image,
+)
 from services.print_service import check_printer_health, list_printers, print_image
 from services.voucher_service import (
     delete_voucher,
@@ -153,6 +156,8 @@ def api_config() -> Response:
         "rfid_validation_mode": settings["rfid_validation_mode"],
         "camera_mode": settings["camera_mode"],
         "webcam_index": settings.get("webcam_index", 0),
+        "webcam_resolution": settings["webcam_resolution"],
+        "webcam_jpeg_quality": settings["webcam_jpeg_quality"],
         "webcam_label": settings.get("webcam_label", "EOS Webcam Utility"),
         "countdown_seconds": settings["countdown_seconds"],
         "extra_shots": settings["extra_shots"],
@@ -331,6 +336,8 @@ def api_print() -> tuple[Response, int] | Response:
             root_folder_name=str(settings.get("gdrive_root_folder", "Ombra_PhotoBox_Sessions")),
             output_path=out_path,
             raw_paths=photo_paths,
+            render_digital=partial(render_drive_image, frame_cfg, frame_png, photo_paths, filter_name)
+            if settings["gdrive_high_res"] else None,
         )
         gdrive_started = True
 
@@ -359,7 +366,7 @@ def api_admin_login() -> tuple[Response, int] | Response:
 
 
 @app.route("/api/admin/settings", methods=["GET", "POST"])
-def api_admin_settings() -> Response:
+def api_admin_settings() -> tuple[Response, int] | Response:
     if request.method == "GET":
         settings = load_settings()
         devices = scan_all_devices(settings)
@@ -376,6 +383,10 @@ def api_admin_settings() -> Response:
         })
 
     payload: dict[str, Any] = request.get_json(silent=True) or {}
+    if payload.get("webcam_resolution", "720p") not in ("auto", "720p", "1080p", "2160p"):
+        return jsonify({"ok": False, "error": "Resolusi kamera tidak valid"}), 400
+    if payload.get("webcam_jpeg_quality", 95) not in (95, 100) or not isinstance(payload.get("gdrive_high_res", False), bool):
+        return jsonify({"ok": False, "error": "Pengaturan kualitas tidak valid"}), 400
     release_webcam()
     updated = save_settings(payload)
     return jsonify({"ok": True, "settings": updated})

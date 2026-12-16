@@ -151,6 +151,7 @@ async function loadHistory() {
         <div style="font-size:13.5px; font-weight:700;">${s.session_id}</div>
         <div style="font-size:12px; color:var(--ink-muted);">${dt} · ${s.trigger_method} · ${s.filter}</div>
         <div style="font-size:12px; color:var(--green-700); font-weight:600; margin-top:2px;">${s.frame_name} (${s.copies}x)</div>
+        <small class="photo-sizes"></small>
         <div class="raw-strip">${rawThumbs}</div>
         <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
           <button class="btn btn-secondary btn-sm btn-reprint-item">Reprint</button>
@@ -159,6 +160,19 @@ async function loadHistory() {
         </div>
       </div>
     `;
+    const photo = card.querySelector(".raw-strip img");
+    const print = card.querySelector(".history-thumb");
+    const updateSizes = () => {
+      const sizes = [];
+      if (photo?.naturalWidth) sizes.push("Foto 1 · " + photo.naturalWidth + " × " + photo.naturalHeight);
+      if (print.naturalWidth) sizes.push("Cetak · " + print.naturalWidth + " × " + print.naturalHeight);
+      if (s.drive_size) sizes.push("Drive · " + s.drive_size.join(" × "));
+      else if (s.gdrive_status === "ready") sizes.push("Drive · Sama dengan cetak");
+      card.querySelector(".photo-sizes").textContent = sizes.join(" / ");
+    };
+    photo?.addEventListener("load", updateSizes);
+    print.addEventListener("load", updateSizes);
+    updateSizes();
     card.querySelector(".btn-reprint-item").onclick = async () => {
       const r = await fetch("/api/admin/reprint", {
         method: "POST",
@@ -315,6 +329,9 @@ async function loadAdminData() {
   el("cfgTriggerMode").value = s.trigger_mode;
   el("cfgRfidMode").value = s.rfid_validation_mode;
   el("cfgCameraMode").value = s.camera_mode;
+  el("cfgResolution").value = s.webcam_resolution;
+  el("cfgJpegQuality").value = String(s.webcam_jpeg_quality);
+  el("cfgDriveHighRes").value = String(s.gdrive_high_res);
   const camSelect = el("cfgWebcamIndex");
   let webcams = data.webcams && data.webcams.length ? data.webcams : [{ index: 0, label: "Kamera #0" }];
 
@@ -390,6 +407,9 @@ function readSettings() {
     trigger_mode: el("cfgTriggerMode").value,
     rfid_validation_mode: el("cfgRfidMode").value,
     camera_mode: el("cfgCameraMode").value,
+    webcam_resolution: el("cfgResolution").value,
+    webcam_jpeg_quality: Number(el("cfgJpegQuality").value),
+    gdrive_high_res: el("cfgDriveHighRes").value === "true",
     webcam_index: el("cfgWebcamIndex").value.startsWith("WEBCAM:") ? Number(el("cfgWebcamIndex").value.split(":")[1]) : 0,
     webcam_label: el("cfgWebcamIndex").selectedOptions[0]?.dataset?.label || "",
     digicam_url: el("cfgDigicamUrl").value.trim(),
@@ -539,68 +559,48 @@ el("btnUploadFrame").onclick = async () => {
 };
 
 el("btnTestCapture").onclick = async () => {
-  const mode = el("cfgCameraMode").value;
-  if (mode === "WEBCAM" && navigator.mediaDevices?.getUserMedia) {
-    try {
-      let stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const cams = devices.filter((d) => d.kind === "videoinput");
-      const selOpt = el("cfgWebcamIndex").selectedOptions[0];
-      const targetLabel = (selOpt?.dataset?.label || "").toLowerCase();
-      const targetIdx = Number((el("cfgWebcamIndex").value.split(":")[1]) || 0);
-      const matched =
-        (targetLabel && cams.find((d) => d.label.toLowerCase() === targetLabel)) ||
-        (targetLabel && cams.find((d) => d.label.toLowerCase().includes(targetLabel))) ||
-        cams[targetIdx] ||
-        cams[0];
-      if (matched?.deviceId) {
-        stream.getTracks().forEach((t) => t.stop());
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { deviceId: { exact: matched.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: false,
-        });
-      }
+  const info = el("testCaptureInfo");
+  const img = el("testCaptureImg");
+  const button = el("btnTestCapture");
+  button.disabled = true;
+  img.classList.add("hidden");
+  info.textContent = "Menguji kamera…";
+  let stream;
+  try {
+    let res;
+    let source = "Foto uji";
+    if (el("cfgCameraMode").value === "WEBCAM" && navigator.mediaDevices?.getUserMedia) {
+      const settings = readSettings();
+      stream = await openWebcam(settings.webcam_label, settings.webcam_index, settings.webcam_resolution);
       const video = document.createElement("video");
       video.srcObject = stream;
       video.muted = true;
       await video.play();
-      await new Promise((r) => setTimeout(r, 450));
-      const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth || 1280;
-      canvas.height = video.videoHeight || 720;
-      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-      stream.getTracks().forEach((t) => t.stop());
-      const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.95));
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      source = stream.getVideoTracks()[0].label || "Webcam";
       const fd = new FormData();
-      fd.append("file", blob, "admin_test.jpg");
+      fd.append("file", await webcamJpeg(video, settings.webcam_jpeg_quality), "admin_test.jpg");
       fd.append("session_id", "ADMIN-TEST");
       fd.append("shot_index", "1");
-      const up = await fetch("/api/camera/upload", { method: "POST", body: fd });
-      const data = await up.json();
-      if (data.ok) {
-        el("testCaptureImg").src = data.url;
-        el("testCaptureImg").classList.remove("hidden");
-        showToast(`Test capture berhasil (${matched?.label || "Webcam"})`);
-      }
-      return;
-    } catch (err) {
-      showToast("Gagal akses kamera browser: " + err.message);
-      return;
+      res = await fetch("/api/camera/upload", { method: "POST", body: fd });
+    } else {
+      res = await fetch("/api/camera/capture", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: "ADMIN-TEST", shot_index: 1 }),
+      });
     }
-  }
-
-  const res = await fetch("/api/camera/capture", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ session_id: "ADMIN-TEST", shot_index: 1 }),
-  });
-  const data = await res.json();
-  if (data.ok) {
-    el("testCaptureImg").src = data.url;
-    el("testCaptureImg").classList.remove("hidden");
-    showToast("Test capture berhasil");
-  } else {
-    showToast(data.error || "Test capture gagal");
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "Test capture gagal");
+    img.src = data.url;
+    await img.decode();
+    img.classList.remove("hidden");
+    info.textContent = source + " · Foto aktual " + img.naturalWidth + " × " + img.naturalHeight + " px";
+  } catch (err) {
+    info.textContent = "Gagal menguji kamera. " + err.message;
+  } finally {
+    stream?.getTracks().forEach((t) => t.stop());
+    button.disabled = false;
   }
 };
 

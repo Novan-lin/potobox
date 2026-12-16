@@ -29,7 +29,7 @@ _LAST_LV_SHOW_TS: float = 0.0
 _LV_SHOW_LOCK = threading.Lock()
 
 
-def _get_webcam(index: int) -> Any:
+def _get_webcam(index: int, resolution: str = "720p") -> Any:
     """Open and cache an OpenCV VideoCapture handle for fast live view."""
     global _WEBCAM_CAP, _WEBCAM_INDEX
     if not HAS_CV2:
@@ -52,6 +52,23 @@ def _get_webcam(index: int) -> Any:
     if not cap.isOpened():
         raise RuntimeError(f"Kamera index {index} tidak dapat dibuka.")
 
+    # Browser-less fallback. Preserve the existing driver default for legacy sessions.
+    if resolution in ("auto", "2160p", "1080p"):
+        sizes = [(1920, 1080), (1280, 720)]
+        if resolution != "1080p":
+            sizes.insert(0, (3840, 2160))
+        original = (cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        for width, height in [*sizes, original]:
+            try:
+                width_set = cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+                height_set = cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+                if not (width_set and height_set):
+                    continue
+                ok, frame = cap.read()
+                if ok and frame is not None:
+                    break
+            except cv2.error:
+                continue
     _WEBCAM_CAP = cap
     _WEBCAM_INDEX = index
     return cap
@@ -191,7 +208,7 @@ def get_liveview_jpeg(settings: dict[str, Any]) -> bytes:
     if mode == "WEBCAM":
         idx = int(settings.get("webcam_index", 0))
         with _WEBCAM_LOCK:
-            cap = _get_webcam(idx)
+            cap = _get_webcam(idx, settings.get("webcam_resolution", "720p"))
             ok, frame = cap.read()
             if not ok or frame is None:
                 # Reconnect once if stream dropped
@@ -200,7 +217,7 @@ def get_liveview_jpeg(settings: dict[str, Any]) -> bytes:
                 except Exception:
                     pass
                 globals()["_WEBCAM_CAP"] = None
-                cap = _get_webcam(idx)
+                cap = _get_webcam(idx, settings.get("webcam_resolution", "720p"))
                 ok, frame = cap.read()
         if not ok or frame is None:
             raise RuntimeError(f"Gagal membaca frame dari Webcam #{idx}.")
@@ -248,7 +265,7 @@ def capture_photo(settings: dict[str, Any], session_id: str, shot_index: int) ->
     if mode == "WEBCAM":
         idx = int(settings.get("webcam_index", 0))
         with _WEBCAM_LOCK:
-            cap = _get_webcam(idx)
+            cap = _get_webcam(idx, settings.get("webcam_resolution", "720p"))
             for _ in range(2):
                 cap.read()
             ok, frame = cap.read()
@@ -256,7 +273,8 @@ def capture_photo(settings: dict[str, Any], session_id: str, shot_index: int) ->
             raise RuntimeError(f"Gagal mengambil foto dari Webcam #{idx}.")
         filename = f"{session_id}_shot_{shot_index}_{int(time.time() * 1000)}.jpg"
         out_path = CAPTURES_DIR / filename
-        cv2.imwrite(str(out_path), frame, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
+        quality = 100 if settings.get("webcam_jpeg_quality") == 100 else 95
+        cv2.imwrite(str(out_path), frame, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
         return out_path
 
     if mode == "DIGICAMCONTROL":

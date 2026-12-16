@@ -260,7 +260,8 @@ async function ensureWebcamStream() {
   if (!navigator.mediaDevices?.getUserMedia) return null;
   const targetLabel = (state.settings.webcam_label || "").toLowerCase();
   const targetIdx = Number(state.settings.webcam_index || 0);
-  const cameraKey = `${targetLabel}|${targetIdx}`;
+  const resolution = state.settings.webcam_resolution;
+  const cameraKey = `${targetLabel}|${targetIdx}|${resolution}`;
 
   if (state.webrtcCameraKey === cameraKey && isStreamLive(state.webrtcStream)) {
     return { stream: state.webrtcStream, freshlyOpened: false };
@@ -273,39 +274,7 @@ async function ensureWebcamStream() {
   state.webrtcInitPromise = (async () => {
     releaseWebcamStream();
 
-    let tempStream = null;
-    let devices = await navigator.mediaDevices.enumerateDevices();
-    let cams = devices.filter((d) => d.kind === "videoinput");
-
-    // Only open a generic stream if device labels are not yet exposed by the browser
-    if (!cams.some((d) => d.label)) {
-      tempStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      devices = await navigator.mediaDevices.enumerateDevices();
-      cams = devices.filter((d) => d.kind === "videoinput");
-    }
-
-    const matched =
-      (targetLabel && cams.find((d) => d.label.toLowerCase() === targetLabel)) ||
-      (targetLabel && cams.find((d) => d.label.toLowerCase().includes(targetLabel))) ||
-      cams[targetIdx] ||
-      cams[0];
-
-    let stream = tempStream;
-    if (matched && matched.deviceId) {
-      if (tempStream) {
-        tempStream.getTracks().forEach((t) => t.stop());
-      }
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { deviceId: { exact: matched.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false,
-      });
-    } else if (!stream) {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false,
-      });
-    }
-
+    const stream = await openWebcam(targetLabel, targetIdx, resolution);
     state.webrtcStream = stream;
     state.webrtcCameraKey = cameraKey;
     state.webrtcOpenedAt = Date.now();
@@ -394,12 +363,7 @@ async function captureFrame(sessionId, shotIndex) {
   const mode = (state.settings.camera_mode || "MOCK").toUpperCase();
   const video = el("liveviewVideo");
   if (mode === "WEBCAM" && state.webrtcStream && video.videoWidth > 0) {
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.95));
+    const blob = await webcamJpeg(video, state.settings.webcam_jpeg_quality);
     const fd = new FormData();
     fd.append("file", blob, `shot_${shotIndex}.jpg`);
     fd.append("session_id", sessionId);

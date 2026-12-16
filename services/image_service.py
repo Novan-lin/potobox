@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from io import BytesIO
+from math import sqrt
 from pathlib import Path
 from typing import Any
 
@@ -50,14 +52,13 @@ def generate_filtered_preview(source_path: Path, filter_name: str, preview_path:
     return preview_path
 
 
-def compose_print_image(
+def _compose_frame(
     frame_cfg: dict[str, Any],
     frame_png_path: Path,
     photo_paths: list[Path],
     filter_name: str,
-    output_path: Path,
-) -> Path:
-    """Composite selected photos into a 300 DPI PNG frame and save print-ready JPEG."""
+) -> Image.Image:
+    """Use identical filters and crop centering for both outputs."""
     width = int(frame_cfg["width"])
     height = int(frame_cfg["height"])
     slots = frame_cfg["slots"]
@@ -81,9 +82,53 @@ def compose_print_image(
             overlay_rgba = overlay.convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
             canvas = Image.alpha_composite(canvas, overlay_rgba)
 
+    return canvas.convert("RGB")
+
+
+def compose_print_image(
+    frame_cfg: dict[str, Any],
+    frame_png_path: Path,
+    photo_paths: list[Path],
+    filter_name: str,
+    output_path: Path,
+) -> Path:
+    canvas = _compose_frame(frame_cfg, frame_png_path, photo_paths, filter_name)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    canvas.convert("RGB").save(output_path, "JPEG", quality=96, dpi=(300, 300))
+    canvas.save(output_path, "JPEG", quality=96, dpi=(300, 300))
     return output_path
+
+
+def render_drive_image(
+    frame_cfg: dict[str, Any],
+    frame_png_path: Path,
+    photo_paths: list[Path],
+    filter_name: str,
+) -> tuple[BytesIO, tuple[int, int]] | None:
+    """Recompose from originals only when their cropped pixels support a larger frame."""
+    width, height = int(frame_cfg["width"]), int(frame_cfg["height"])
+    scale = min(3.0, sqrt(12_000_000 / (width * height)))
+    for index, slot in enumerate(frame_cfg["slots"]):
+        with Image.open(photo_paths[index % len(photo_paths)]) as photo:
+            scale = min(scale, photo.width / int(slot["w"]), photo.height / int(slot["h"]))
+        if scale <= 1:
+            return None
+
+    # Scale both edges to avoid seams where adjacent slots share a boundary.
+    slots = []
+    for slot in frame_cfg["slots"]:
+        x, y, w, h = (int(slot[k]) for k in ("x", "y", "w", "h"))
+        left, top = round(x * scale), round(y * scale)
+        slots.append({
+            "x": left, "y": top,
+            "w": round((x + w) * scale) - left,
+            "h": round((y + h) * scale) - top,
+        })
+    frame = dict(frame_cfg, width=int(width * scale), height=int(height * scale), slots=slots)
+    image = _compose_frame(frame, frame_png_path, photo_paths, filter_name)
+    buffer = BytesIO()
+    image.save(buffer, "JPEG", quality=96, subsampling=0, dpi=(300, 300))
+    buffer.seek(0)
+    return buffer, image.size
 
 
 def detect_white_slots(image_stream: Any, max_slots: int = 6) -> tuple[int, int, list[dict[str, int]]]:

@@ -278,6 +278,25 @@
               <label>Pilih Input Kamera (Webcam / USB Camera / Capture Card)</label>
               <select id="cfgWebcamIndex"></select>
             </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="cfgResolution">Resolusi webcam</label>
+                <select id="cfgResolution">
+                  <option value="auto">Otomatis (hingga 4K)</option>
+                  <option value="720p">HD · 1280 × 720</option>
+                  <option value="1080p">Full HD · 1920 × 1080</option>
+                  <option value="2160p">4K · 3840 × 2160</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cfgJpegQuality">Kualitas JPEG webcam</label>
+                <select id="cfgJpegQuality">
+                  <option value="95">95% · Standar</option>
+                  <option value="100">100% · File lebih besar</option>
+                </select>
+              </div>
+            </div>
+            <p class="section-sub" style="margin-bottom:14px">Untuk webcam dan EOS Webcam Utility. Gunakan Test Capture untuk melihat resolusi yang diberikan kamera.</p>
             <div class="field">
               <label>URL digiCamControl</label>
               <input id="cfgDigicamUrl" type="text" />
@@ -292,6 +311,7 @@
               <button id="btnTestCapture" class="btn btn-secondary">Test Capture</button>
               <button id="btnStartDigicam" class="btn btn-secondary">Jalankan digiCamControl</button>
             </div>
+            <p id="testCaptureInfo" class="section-sub" role="status" style="margin-top:12px"></p>
             <img id="testCaptureImg" class="hidden" style="margin-top: 12px; width: 100%; border-radius: 10px; border: 1px solid var(--border-strong);" />
           </div>
 
@@ -325,6 +345,14 @@
               </select>
             </div>
             <div class="field">
+              <label for="cfgDriveHighRes">Resolusi foto berbingkai di Drive</label>
+              <select id="cfgDriveHighRes">
+                <option value="false">Standar · Sama dengan file cetak</option>
+                <option value="true">Tinggi · Sesuai detail foto asli</option>
+              </select>
+              <small>Hingga 3× ukuran bingkai, maksimal 12 MP. File lebih besar bisa memperlambat QR. Ukuran cetak tetap.</small>
+            </div>
+            <div class="field">
               <label>Nama Folder Induk di Google Drive</label>
               <input id="cfgGdriveFolder" type="text" placeholder="Ombra_PhotoBox_Sessions" />
             </div>
@@ -347,6 +375,7 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
+  <script src="/webcam.js"></script>
   <script src="/admin.js"></script>
 </body>
 </html>

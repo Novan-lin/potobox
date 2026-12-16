@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import threading
+from collections.abc import Callable
+from io import BytesIO
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import qrcode
 
@@ -13,6 +16,8 @@ from services.config_service import CONFIG_DIR, OUTPUTS_DIR, update_session_log
 CREDENTIALS_PATH = CONFIG_DIR / "credentials.json"
 TOKEN_PATH = CONFIG_DIR / "token.json"
 SCOPES = ["https://www.googleapis.com/auth/drive.file"]
+
+DriveRenderer = Callable[[], Optional[tuple[BytesIO, tuple[int, int]]]]
 
 _SESSION_QR_CACHE: dict[str, dict[str, Any]] = {}
 
@@ -100,9 +105,10 @@ def _upload_worker(
     root_folder_name: str,
     output_path: Path,
     raw_paths: list[Path],
+    render_digital: DriveRenderer | None = None,
 ) -> None:
     from googleapiclient.discovery import build
-    from googleapiclient.http import MediaFileUpload
+    from googleapiclient.http import MediaFileUpload, MediaIoBaseUpload
 
     try:
         creds = _load_credentials()
@@ -116,8 +122,17 @@ def _upload_worker(
         sub_name = f"{branch_name}_{session_id}".strip("_")
         sub_id = _get_or_create_folder(service, sub_name, parent_id=root_id)
 
-        # Upload final print first so QR is ready in ~2s, then upload raw photos
-        media_out = MediaFileUpload(str(output_path), mimetype="image/jpeg", resumable=False)
+        # Keep the local print and reprint untouched. A failed render must not block the QR.
+        digital = None
+        if render_digital:
+            try:
+                digital = render_digital()
+            except Exception:
+                logging.exception("Render Drive gagal, memakai file cetak")
+        if digital:
+            media_out = MediaIoBaseUpload(digital[0], mimetype="image/jpeg", resumable=False)
+        else:
+            media_out = MediaFileUpload(str(output_path), mimetype="image/jpeg", resumable=False)
         service.files().create(
             body={"name": output_path.name, "parents": [sub_id]},
             media_body=media_out,
@@ -147,7 +162,12 @@ def _upload_worker(
         _SESSION_QR_CACHE[session_id] = payload
         update_session_log(
             session_id,
-            {"gdrive_status": "ready", "gdrive_url": gdrive_url, "qr_file": qr_filename},
+            {
+                "gdrive_status": "ready",
+                "gdrive_url": gdrive_url,
+                "qr_file": qr_filename,
+                "drive_size": digital[1] if digital else None,
+            },
         )
 
         # Upload remaining raw photos into the same folder
@@ -172,11 +192,12 @@ def start_background_upload(
     root_folder_name: str,
     output_path: Path,
     raw_paths: list[Path],
+    render_digital: DriveRenderer | None = None,
 ) -> None:
     _SESSION_QR_CACHE[session_id] = {"ready": False, "uploading": True}
     t = threading.Thread(
         target=_upload_worker,
-        args=(session_id, branch_name, root_folder_name, output_path, raw_paths),
+        args=(session_id, branch_name, root_folder_name, output_path, raw_paths, render_digital),
         daemon=True,
     )
     t.start()
