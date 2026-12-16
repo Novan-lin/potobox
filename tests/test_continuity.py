@@ -75,6 +75,35 @@ class ContinuityTest(unittest.TestCase):
         self.assertFalse(self.enqueue())
         self.assertFalse(drive._QUEUE.exists())
 
+    def test_motion_upload_retry_keeps_qr_and_skips_existing_files(self):
+        output = self.root / "print.jpg"
+        gif = output.with_suffix(".gif")
+        mp4 = output.with_suffix(".mp4")
+        for path in (output, gif, mp4):
+            path.write_bytes(b"test")
+        service = Mock()
+        files = service.files.return_value
+        files.get.return_value.execute.return_value = {"webViewLink": "https://example.org"}
+        files.create.return_value.execute.side_effect = [{}, OSError("offline"), {}, {}]
+        files.list.return_value.execute.return_value = {"files": [{"name": output.name}, {"name": mp4.name}]}
+        service.permissions.return_value.list.return_value.execute.return_value = {
+            "permissions": [{"type": "anyone"}]
+        }
+        with patch.object(drive, "_load_credentials", return_value=Mock()), \
+                patch("googleapiclient.discovery.build", return_value=service), \
+                patch.object(drive, "_get_or_create_folder", return_value="folder"), \
+                patch.object(drive.motion, "ensure", return_value=[gif, mp4]):
+            with self.assertLogs(level="ERROR"):
+                self.assertFalse(drive._upload_worker("A", "x", "y", output, [], motion_mode="both"))
+            qr = drive.get_session_qr_status("A")
+            self.assertTrue(qr["ready"])
+            self.assertTrue(qr["motion_retry"])
+            self.assertEqual(qr["drive_motion"], ["MP4"])
+            self.assertTrue(drive._upload_worker("A", "x", "y", output, [], motion_mode="both", retry=True))
+        self.assertEqual(drive.get_session_qr_status("A")["drive_motion"], ["GIF", "MP4"])
+        self.assertEqual([c.kwargs["body"]["name"] for c in files.create.call_args_list],
+                         [output.name, gif.name, mp4.name, gif.name])
+
     def test_partial_upload_survives_restart_and_archive(self):
         (self.root / "setup").touch()
         self.assertTrue(self.enqueue())

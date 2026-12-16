@@ -405,16 +405,6 @@
             </div>
             <p class="section-sub" style="margin-bottom:14px">Untuk webcam dan EOS Webcam Utility. Gunakan Test Capture untuk melihat resolusi yang diberikan kamera.</p>
             <div class="field">
-              <label for="cfgMotion">Animasi dari pose terpilih</label>
-              <select id="cfgMotion">
-                <option value="off">Nonaktif</option>
-                <option value="gif">GIF</option>
-                <option value="mp4">Boomerang MP4</option>
-                <option value="both">GIF dan Boomerang MP4</option>
-              </select>
-              <small>Minimal dua pose berbeda. Hasil tersedia di Riwayat Foto dan folder Drive sesi jika Drive terhubung.</small>
-            </div>
-            <div class="field">
               <label>URL digiCamControl</label>
               <small>Tutup EOS Webcam Utility. Aktifkan Webserver digiCamControl dan transfer JPEG ke PC. Tes DSLR memakai URL tersimpan dan tidak mengubah mode kios.</small>
               <input id="cfgDigicamUrl" type="text" />
@@ -464,6 +454,25 @@
               </select>
             </div>
             <div class="field">
+              <label for="cfgMotion">GIF &amp; Boomerang di folder Drive</label>
+              <select id="cfgMotion">
+                <option value="off">Nonaktif</option>
+                <option value="gif">GIF</option>
+                <option value="mp4">Boomerang MP4</option>
+                <option value="both">GIF dan Boomerang MP4</option>
+              </select>
+              <small>Minimal dua pose berbeda. Hasil tersedia di Riwayat Foto dan folder Drive sesi jika Drive terhubung.</small>
+            </div>
+            <div class="field">
+              <label for="cfgQrSeconds">Durasi QR di layar (detik)</label>
+              <div class="qr-duration">
+                <button id="qrLess" type="button" class="btn btn-secondary" aria-label="Kurangi lima detik">−5</button>
+                <input id="cfgQrSeconds" type="number" min="5" max="300" step="1" required />
+                <button id="qrMore" type="button" class="btn btn-secondary" aria-label="Tambah lima detik">+5</button>
+              </div>
+              <small>5–300 detik, dihitung sejak kode QR terlihat. Pelanggan bisa menekan Selesai lebih awal.</small>
+            </div>
+            <div class="field">
               <label for="cfgDriveHighRes">Resolusi foto berbingkai di Drive</label>
               <select id="cfgDriveHighRes">
                 <option value="false">Standar · Sama dengan file cetak</option>
@@ -477,7 +486,7 @@
             </div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
               <button id="btnConnectGdrive" class="btn btn-secondary" type="button">Hubungkan Google Drive</button>
-              <button id="btnSaveGdrive" class="btn btn-primary" type="button">Simpan Drive</button>
+              <button id="btnSaveGdrive" class="btn btn-primary" type="button">Simpan Drive &amp; QR</button>
             </div>
           </div>
 

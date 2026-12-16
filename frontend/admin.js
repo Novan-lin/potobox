@@ -163,7 +163,11 @@ async function loadHistory() {
     const print = card.querySelector(".history-thumb");
     const updateSizes = () => {
       const sizes = [];
-      if (s.motion_failed) sizes.push("Sebagian animasi gagal dibuat");
+      if (s.motion_mode === "off") sizes.push("Animasi nonaktif");
+      else if (s.motion_mode && new Set(s.raw_photos).size < 2) sizes.push("Animasi perlu dua pose berbeda");
+      else if (s.motion_failed) sizes.push("Sebagian animasi gagal dibuat");
+      else if (s.motion_mode && !s.motion) sizes.push("Animasi belum tersedia");
+      if (s.drive_motion?.length) sizes.push("Di Drive · " + s.drive_motion.join(" + "));
       if (photo?.naturalWidth) sizes.push("Foto 1 · " + photo.naturalWidth + " × " + photo.naturalHeight);
       if (print.naturalWidth) sizes.push("Cetak · " + print.naturalWidth + " × " + print.naturalHeight);
       if (s.drive_size) sizes.push("Drive · " + s.drive_size.join(" × "));
@@ -447,7 +451,8 @@ async function loadAdminData() {
   el("cfgTriggerMode").value = s.trigger_mode;
   el("cfgRfidMode").value = s.rfid_validation_mode;
   el("cfgCameraMode").value = s.camera_mode;
-  el("cfgMotion").value = s.motion_mode || "off";
+  el("cfgMotion").value = s.motion_mode;
+  el("cfgQrSeconds").value = s.qr_display_seconds;
   el("cfgResolution").value = s.webcam_resolution;
   el("cfgJpegQuality").value = String(s.webcam_jpeg_quality);
   el("cfgDriveHighRes").value = String(s.gdrive_high_res);
@@ -527,6 +532,7 @@ function readSettings() {
     rfid_validation_mode: el("cfgRfidMode").value,
     camera_mode: el("cfgCameraMode").value,
     motion_mode: el("cfgMotion").value,
+    qr_display_seconds: Number(el("cfgQrSeconds").value),
     webcam_resolution: el("cfgResolution").value,
     webcam_jpeg_quality: Number(el("cfgJpegQuality").value),
     gdrive_high_res: el("cfgDriveHighRes").value === "true",
@@ -547,6 +553,7 @@ function readSettings() {
 
 async function saveSettings() {
   if (!initialSettings) return showToast("Pengaturan belum dimuat");
+  if (!el("cfgQrSeconds").checkValidity()) return showToast("Durasi QR harus 5–300 detik.");
   const current = readSettings();
   const payload = Object.fromEntries(
     Object.entries(current).filter(([key, value]) => value !== initialSettings[key])
@@ -608,6 +615,12 @@ for (const id of ["cfgAppName", "cfgBranchName", "cfgBranchTagline"]) {
 el("btnSaveBrand").onclick = saveSettings;
 el("btnSaveSettings").onclick = saveSettings;
 el("btnSavePrinter").onclick = saveSettings;
+for (const [id, change] of [["qrLess", -5], ["qrMore", 5]]) {
+  el(id).onclick = () => {
+    const field = el("cfgQrSeconds");
+    field.value = Math.max(5, Math.min(300, Math.round(Number(field.value) || 20) + change));
+  };
+}
 el("btnSaveGdrive").onclick = saveSettings;
 el("btnConnectGdrive").onclick = async () => {
   showToast("Membuka login Google di browser...");

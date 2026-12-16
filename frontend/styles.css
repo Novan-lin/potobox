@@ -1403,3 +1403,6 @@ body {
   font: inherit;
   font-size: 14px;
 }
+
+.qr-duration { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+#cfgQrSeconds { min-width: 0; border: 1px solid var(--border-strong); border-radius: 12px; text-align: center; font: inherit; font-weight: 700; color: var(--ink); }

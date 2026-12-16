@@ -35,8 +35,11 @@ Pastikan model kamera mendukung pengambilan foto melalui digiCamControl. Tutup E
 
 Gunakan **Tes DSLR USB** sebelum mengubah mode kios. Periksa pratinjau, resolusi aktual dan ukuran file. Bila berhasil, pilih **DSLR USB · Foto asli via digiCamControl**, simpan, lalu uji sesi lengkap termasuk live view. Jika perangkat tidak kompatibel, pilih kembali opsi webcam sebelumnya. Resolusi tetap mengikuti pengaturan kamera.
 
-## GIF dan Boomerang
+## GIF, Boomerang, dan waktu pindai QR
 
-Di **Pengaturan & RFID**, pilih **Animasi dari pose terpilih**, lalu simpan. Fitur ini awalnya nonaktif. Pilih setidaknya dua foto berbeda dalam bingkai. GIF memutar pose secara berurutan. MP4 mengulang pose maju dan mundur. Keduanya dibuat dari foto terpilih dengan filter sesi, tanpa merekam video langsung atau suara.
+Buka **Studio Admin → Pengaturan & RFID → Google Drive & QR Code**. Pilih **GIF dan Boomerang MP4**, atur **Durasi QR di layar** antara 5 dan 300 detik, lalu tekan **Simpan Drive & QR**. Gunakan tombol −5 dan +5 untuk mengatur waktu lewat layar sentuh. Bila belum pernah disetel, durasi mengikuti waktu kembali ke layar awal sebelumnya dalam rentang tersebut.
 
-Hasil dibuat setelah perintah cetak dan tersedia melalui **Jejak & Riwayat Foto**. Segarkan riwayat bila proses belum selesai. Bila Drive aktif dan sudah terhubung, file menyusul di folder QR yang sama. Bila MP4 gagal dibuat, periksa dukungan codec OpenCV di PC dan gunakan GIF sementara.
+- Kedua format aktif untuk sesi baru bila belum ada pilihan tersimpan. Pilihan lama, termasuk Nonaktif, tetap berlaku. Pilih setidaknya dua foto berbeda dalam bingkai. GIF memutar pose secara berurutan. MP4 mengulang pose maju dan mundur. Keduanya memakai foto terpilih dengan filter sesi, tanpa merekam video langsung atau suara.
+- Untuk mengirim ke Drive, aktifkan unggah otomatis dan hubungkan akun. Setelah cetak, aplikasi mengutamakan foto berbingkai dan animasi sebelum menampilkan QR. Foto asli dapat menyusul. Layar QR menampilkan format yang sudah berhasil diunggah. Bila unggahan animasi terputus, QR untuk foto tetap tersedia dan antrean mencoba lagi.
+- Hitung mundur pemindaian dimulai setelah gambar QR tampil. Jika QR belum tersedia setelah 60 detik, kios menampilkan pesan untuk menghubungi petugas dan memakai waktu kembali biasa. Pelanggan tetap bisa menekan **Selesai**.
+- Cek **Jejak & Riwayat Foto** untuk mengunduh file lokal dan melihat format yang sudah dikirim ke Drive. Segarkan setelah proses selesai. Jika pembuatan MP4 gagal, periksa dukungan codec OpenCV di PC dan gunakan GIF sementara. Sesi lama tidak diproses ulang otomatis.

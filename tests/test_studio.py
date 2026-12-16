@@ -10,7 +10,7 @@ import cv2
 from PIL import Image
 
 import app
-from services import camera_service, gdrive_service, motion, studio
+from services import camera_service, config_service, gdrive_service, motion, studio
 from services.image_service import apply_filter
 
 
@@ -22,6 +22,20 @@ class StudioTest(unittest.TestCase):
         db = patch.object(studio, "DB", self.root / "studio.sqlite3")
         db.start()
         self.addCleanup(db.stop)
+
+    def test_drive_defaults_and_qr_duration(self):
+        with patch.object(config_service, "SETTINGS_PATH", self.root / "settings.json"):
+            client = app.app.test_client()
+            self.assertEqual(config_service.load_settings()["motion_mode"], "both")
+            for seconds in (0, 301, 6.5, True):
+                self.assertEqual(client.post("/api/admin/settings", json={"qr_display_seconds": seconds}).status_code, 400)
+            with patch.object(app, "release_webcam"):
+                response = client.post("/api/admin/settings", json={"motion_mode": "off", "qr_display_seconds": 45})
+            self.assertTrue(response.json["ok"])
+            settings = client.get("/api/config").json["settings"]
+            self.assertEqual(settings["qr_display_seconds"], 45)
+            self.assertEqual(settings["print_reset_seconds"], 8)
+            self.assertEqual(config_service.load_settings()["motion_mode"], "off")
 
     def test_daily_ledger_and_stock(self):
         initial = studio.report()["settings"]
@@ -122,5 +136,8 @@ class StudioTest(unittest.TestCase):
                 patch.object(gdrive_service, "update_session_log"), patch.object(motion, "update_session_log"), \
                 patch.dict(gdrive_service._SESSION_QR_CACHE):
             self.assertTrue(gdrive_service._upload_worker("A", "x", "y", output, poses, motion_mode="both"))
+            qr = gdrive_service.get_session_qr_status("A")
+            self.assertEqual(qr["drive_motion"], ["GIF", "MP4"])
+            self.assertTrue(qr["ready"])
         calls = drive.files.return_value.create.call_args_list
-        self.assertEqual([c.kwargs["body"]["name"] for c in calls[-2:]], [gif.name, mp4.name])
+        self.assertEqual([c.kwargs["body"]["name"] for c in calls[:3]], [output.name, gif.name, mp4.name])

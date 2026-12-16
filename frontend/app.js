@@ -684,6 +684,7 @@ async function submitPrint() {
     return;
   }
 
+  const printingSession = state.sessionId;
   switchScreen("PROCESSING_PRINT");
   el("printSpinner").classList.remove("hidden");
   el("finalOutputImg").classList.add("hidden");
@@ -707,6 +708,7 @@ async function submitPrint() {
       }),
     });
     const data = await res.json();
+    if (!isProcessing(printingSession)) return;
     if (!data.ok) throw new Error(data.error || "Gagal mencetak");
 
     playSound("success.wav");
@@ -718,51 +720,82 @@ async function submitPrint() {
 
     if (data.gdrive_started) {
       el("qrBox").classList.remove("hidden");
-      pollSessionQr(state.sessionId);
+      return pollSessionQr(printingSession);
     }
   } catch (err) {
+    if (!isProcessing(printingSession)) return;
     el("printSpinner").classList.add("hidden");
     el("printStatusTitle").textContent = "Terjadi Kendala Cetak";
     checkRecovery();
     showToast(err.message);
   }
 
-  let resetSec = Number(state.settings.print_reset_seconds || 20);
-  el("resetCountdownLabel").textContent = `Kembali ke layar awal dalam ${resetSec} detik...`;
-  clearInterval(state._resetTimer);
-  state._resetTimer = setInterval(() => {
-    resetSec -= 1;
-    el("resetCountdownLabel").textContent = `Kembali ke layar awal dalam ${resetSec} detik...`;
-    if (resetSec <= 0) {
-      clearInterval(state._resetTimer);
-      switchScreen("STANDBY_SCREEN");
-      fetchHealth();
-    }
-  }, 1000);
+  startResetTimer(printingSession);
 }
 
-function pollSessionQr(sessionId) {
-  const qrTimer = setInterval(async () => {
-    if (state.current !== "PROCESSING_PRINT" || state.sessionId !== sessionId) {
-      clearInterval(qrTimer);
+function isProcessing(sessionId) {
+  return state.current === "PROCESSING_PRINT" && state.sessionId === sessionId;
+}
+
+function startResetTimer(sessionId, seconds = state.settings.print_reset_seconds) {
+  clearInterval(state._resetTimer);
+  const deadline = Date.now() + (Number(seconds) || 20) * 1000;
+  const timer = setInterval(tick, 250);
+  state._resetTimer = timer;
+  function tick() {
+    if (!isProcessing(sessionId)) return clearInterval(timer);
+    const remaining = Math.ceil((deadline - Date.now()) / 1000);
+    if (remaining <= 0) {
+      clearInterval(timer);
+      switchScreen("STANDBY_SCREEN");
+      fetchHealth();
       return;
     }
-    try {
-      const res = await fetch(`/api/session/${encodeURIComponent(sessionId)}/qr`);
-      const qdata = await res.json();
-      if (qdata.ready && qdata.qr_url) {
-        clearInterval(qrTimer);
-        el("qrImg").src = `${qdata.qr_url}?t=${Date.now()}`;
-        el("qrImg").classList.remove("hidden");
-        el("qrStatusText").textContent = "Scan QR Code untuk Download Foto HD";
-      } else if (qdata.retrying) {
-        el("qrStatusText").textContent = "Drive tertunda. Unggah akan dicoba lagi otomatis.";
-      } else if (qdata.error) {
-        clearInterval(qrTimer);
-        el("qrStatusText").textContent = "Upload Drive gagal (offline)";
+    el("resetCountdownLabel").textContent = "Kembali ke layar awal dalam " + remaining + " detik...";
+  }
+  tick();
+}
+
+async function pollSessionQr(sessionId) {
+  // Bound the offline wait independently from the customer's time to scan.
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 60000);
+  const active = () => isProcessing(sessionId) && !controller.signal.aborted;
+  state.qrController = controller;
+  try {
+    while (active()) {
+      try {
+        const res = await fetch("/api/session/" + encodeURIComponent(sessionId) + "/qr",
+          { signal: controller.signal, cache: "no-store" });
+        const data = await res.json();
+        if (!active()) break;
+        if (data.ready && data.qr_url) {
+          const qr = el("qrImg");
+          qr.src = data.qr_url + "?t=" + Date.now();
+          await qr.decode();
+          if (!active()) break;
+          qr.classList.remove("hidden");
+          const files = ["foto", ...(data.drive_motion || [])].join(" + ");
+          el("qrStatusText").textContent = "Pindai QR untuk mengunduh " + files +
+            (data.motion_retry ? ". Animasi lainnya menyusul." : "");
+          startResetTimer(sessionId, state.settings.qr_display_seconds);
+          return;
+        }
+        if (data.error) break;
+        if (data.retrying) el("qrStatusText").textContent = "Drive tertunda. Mencoba kembali…";
+      } catch (_) {
+        if (!active()) break;
       }
-    } catch (_) {}
-  }, 1200);
+      await wait(1000);
+    }
+    if (isProcessing(sessionId)) {
+      el("qrStatusText").textContent = "QR belum tersedia. Hubungi petugas dengan nomor sesi ini.";
+      startResetTimer(sessionId);
+    }
+  } finally {
+    clearTimeout(timeout);
+    if (state.qrController === controller) state.qrController = null;
+  }
 }
 
 /* Exit is available only between customer sessions. */
@@ -1039,6 +1072,7 @@ el("btnAutoFill").onclick = () => {
   renderGallery();
 };
 el("btnDoneToStandby").onclick = () => {
+  state.qrController?.abort();
   clearInterval(state._resetTimer);
   switchScreen("STANDBY_SCREEN");
   fetchHealth();

@@ -171,6 +171,7 @@ def api_config() -> Response:
         "extra_shots": settings["extra_shots"],
         "auto_proceed_seconds": settings["auto_proceed_seconds"],
         "print_reset_seconds": settings["print_reset_seconds"],
+        "qr_display_seconds": settings["qr_display_seconds"],
         "default_copies": settings["default_copies"],
         "max_copies": settings["max_copies"],
         "gdrive_enabled": settings.get("gdrive_enabled", True),
@@ -346,7 +347,9 @@ def api_print() -> tuple[Response, int] | Response:
 
     studio.record_print(print_result, "session")
     recovery.record(session_id, finish=True)
+    mode = settings["motion_mode"]
     append_session_log({
+        "motion_mode": mode,
         "session_id": session_id,
         "timestamp": datetime.now().isoformat(),
         "trigger_method": str(payload.get("trigger_method", "MANUAL")),
@@ -359,7 +362,6 @@ def api_print() -> tuple[Response, int] | Response:
         "print_status": print_result.get("status", "unknown"),
     })
 
-    mode = settings.get("motion_mode", "off")
     motion.start(session_id, photo_paths, out_path, mode, filter_name)
     gdrive_started = False
     if settings.get("gdrive_enabled", True):
@@ -460,6 +462,10 @@ def api_admin_settings() -> tuple[Response, int] | Response:
         })
 
     payload: dict[str, Any] = request.get_json(silent=True) or {}
+    if "qr_display_seconds" in payload:
+        seconds = payload["qr_display_seconds"]
+        if type(seconds) is not int or not 5 <= seconds <= 300:
+            return jsonify(ok=False, error="Durasi QR harus 5–300 detik."), 400
     if payload.get("motion_mode", "off") not in ("off", "gif", "mp4", "both"):
         return jsonify(ok=False, error="Format animasi tidak valid."), 400
     if payload.get("webcam_resolution", "720p") not in ("auto", "720p", "1080p", "2160p"):

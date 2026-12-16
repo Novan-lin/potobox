@@ -78,6 +78,7 @@ def load_settings() -> dict[str, Any]:
         "extra_shots": 2,
         "auto_proceed_seconds": 120,
         "print_reset_seconds": 8,
+        "motion_mode": "both",
         "printer_name": "SIMULATION",
         "print_simulation": True,
         "default_copies": 1,
@@ -90,7 +91,10 @@ def load_settings() -> dict[str, Any]:
         "universal_voucher_code": "ombra#123",
     }
     data = _read_json(SETTINGS_PATH, {})
-    return {**defaults, **data}
+    settings = {**defaults, **data}
+    seconds = settings.get("qr_display_seconds", settings["print_reset_seconds"])
+    settings["qr_display_seconds"] = max(5, min(300, seconds)) if type(seconds) is int else 20
+    return settings
 
 
 def save_settings(new_settings: dict[str, Any]) -> dict[str, Any]:

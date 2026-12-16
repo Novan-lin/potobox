@@ -176,10 +176,38 @@ def _upload_worker(
         qr_path = OUTPUTS_DIR / qr_filename
         _generate_qr_png(gdrive_url, qr_path)
 
+        # Prioritize the customer downloads over the original photos. A failed
+        # attachment must not hide the QR for a successfully uploaded print.
+        uploaded = []
+        motion_retry = False
+        if motion_mode != "off" and output_path.exists():
+            try:
+                attachments = motion.ensure(session_id, raw_paths, output_path, motion_mode, effect)
+            except Exception:
+                logging.exception("Animasi belum tersedia untuk %s", session_id)
+                attachments = []
+                motion_retry = True
+            for attachment in attachments:
+                try:
+                    if attachment.name not in seen:
+                        mime = "image/gif" if attachment.suffix == ".gif" else "video/mp4"
+                        service.files().create(
+                            body={"name": attachment.name, "parents": [sub_id]},
+                            media_body=MediaIoBaseUpload(BytesIO(attachment.read_bytes()),
+                                                         mimetype=mime, resumable=False),
+                            fields="id",
+                        ).execute()
+                    uploaded.append(attachment.suffix[1:].upper())
+                except Exception:
+                    logging.exception("Unggah animasi tertunda untuk %s", session_id)
+                    motion_retry = True
+
         payload = {
             "ready": True,
             "gdrive_url": gdrive_url,
             "qr_url": f"/outputs/{qr_filename}",
+            "drive_motion": uploaded,
+            "motion_retry": motion_retry,
         }
         _SESSION_QR_CACHE[session_id] = payload
         update_session_log(
@@ -188,6 +216,7 @@ def _upload_worker(
                 "gdrive_status": "ready",
                 "gdrive_url": gdrive_url,
                 "qr_file": qr_filename,
+                "drive_motion": uploaded,
                 **({"drive_size": digital[1]} if digital else {}),
             },
         )
@@ -203,17 +232,9 @@ def _upload_worker(
                     media_body=media_raw,
                     fields="id",
                 ).execute()
-        # Publish the QR and photos first. Optional extras share the same retry job.
-        if motion_mode != "off" and output_path.exists():
-            for attachment in motion.ensure(session_id, raw_paths, output_path, motion_mode, effect):
-                if attachment.name in seen:
-                    continue
-                mime = "image/gif" if attachment.suffix == ".gif" else "video/mp4"
-                service.files().create(
-                    body={"name": attachment.name, "parents": [sub_id]},
-                    media_body=MediaFileUpload(str(attachment), mimetype=mime, resumable=False),
-                    fields="id",
-                ).execute()
+        if motion_retry:
+            update_session_log(session_id, {"gdrive_status": "retrying"})
+            return False
         return True
     except Exception:
         logging.exception("Upload Drive tertunda untuk %s", session_id)
