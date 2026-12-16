@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2in" height="6in" viewBox="0 0 600 1800" fill="#171513">
+  <title>Receipt — Ombra | 2 × 6 in · 3 poses</title>
+  <defs>
+    <path id="E" d="M0 0h43v12H15v5h24v10H15v5h28v12H0Z"/>
+    <path id="bars" d="M0 0h3v74H0zM6 0h1v74H6zM10 0h5v74h-5zM17 0h2v74h-2zM22 0h2v74h-2zM27 0h6v74h-6zM36 0h1v74h-1zM39 0h3v74h-3zM47 0h1v74h-1zM51 0h4v74h-4zM58 0h2v74h-2zM62 0h4v74h-4zM68 0h1v74h-1zM73 0h2v74h-2zM77 0h5v74h-5z"/>
+  </defs>
+  <!-- Three clear windows, each 474 × 354 at 300 dpi. -->
+  <path fill="#fff9ef" fill-rule="evenodd" d="M0 0H600V1800H0Z
+    M85 364h430a22 22 0 0 1 22 22v310a22 22 0 0 1-22 22H85a22 22 0 0 1-22-22V386a22 22 0 0 1 22-22Z
+    M85 762h430a22 22 0 0 1 22 22v310a22 22 0 0 1-22 22H85a22 22 0 0 1-22-22V784a22 22 0 0 1 22-22Z
+    M85 1160h430a22 22 0 0 1 22 22v310a22 22 0 0 1-22 22H85a22 22 0 0 1-22-22v-310a22 22 0 0 1 22-22Z"/>
+  <g fill="none" stroke="#171513" stroke-width="3">
+    <rect x="61.5" y="362.5" width="477" height="357" rx="23.5"/>
+    <rect x="61.5" y="760.5" width="477" height="357" rx="23.5"/>
+    <rect x="61.5" y="1158.5" width="477" height="357" rx="23.5"/>
+  </g>
+  <!-- Custom block lettering -->
+  <g transform="translate(129 72)" fill-rule="evenodd">
+    <path d="M0 0h29q16 0 16 15q0 10-9 13l11 16H29l-9-14h-5v14H0ZM15 12v7h11q4 0 4-3.5T26 12Z"/>
+    <use href="#E" x="51"/>
+    <path d="M148 19h-16q-1-6-9-6q-9 0-9 9t9 9q8 0 9-6h16q-1 20-25 20q-25 0-25-23t25-23q24 0 25 20Z"/>
+    <use href="#E" x="153"/>
+    <path d="M201 0h43v12h-14v20h14v12h-43V32h14V12h-14Z"/>
+    <path d="M250 0h29q16 0 16 16t-16 16h-14v12h-15ZM265 12v8h11q4 0 4-4t-4-4Z"/>
+    <path d="M298 0h45v13h-15v31h-15V13h-15Z"/>
+  </g>
+  <g font-family="Nimbus Mono PS, Courier New, monospace">
+    <g font-weight="bold" font-size="21">
+      <text x="300" y="140" text-anchor="middle">great memories captured here</text>
+      <path stroke="#171513" stroke-linecap="round" stroke-width="3" stroke-dasharray="0.2 6" d="M38 183H562M38 222H562"/>
+      <text x="62" y="207">No.</text><text x="128" y="207">Item Unit</text>
+      <text x="288" y="207">Price</text><text x="398" y="207">Qty.</text><text x="476" y="207">Price</text>
+    </g>
+    <g font-size="25">
+      <text x="62" y="260">1 LITTLE MOMENT, BIG MEMORY</text>
+      <text x="62" y="288">2 HEARTS BEATING AS 1</text>
+      <text x="62" y="316">4 EVER WOULDN'T BE LONG ENOUGH</text>
+    </g>
+    <g text-anchor="middle">
+      <text x="300" y="1568" font-weight="bold" font-size="28">Have A Nice Day :)</text>
+      <g font-size="24" letter-spacing="2">
+        <text x="75" y="1572">********</text>
+        <text x="525" y="1572">********</text>
+      </g>
+      <g transform="translate(129 1624)">
+        <use href="#bars"/><use href="#bars" transform="translate(170) scale(-1.04 1)"/>
+        <use href="#bars" transform="translate(174) scale(0.96 1)"/><use href="#bars" transform="translate(342) scale(-1.04 1)"/>
+      </g>
+      <rect x="235" y="1684" width="130" height="16" fill="#fff9ef"/>
+      <text x="300" y="1697" font-size="13">0 35645 62356 781</text>
+      <rect x="228" y="1714" width="144" height="30"/>
+      <text x="300" y="1735" fill="#fff9ef" font-size="21" font-weight="bold">@Ombra</text>
+    </g>
+  </g>
+</svg>
