@@ -119,11 +119,17 @@ async function loadDevices() {
 }
 
 /* 2. Photo Trail & History */
+let historyIds = [];
+let historyRequest = 0;
 async function loadHistory() {
+  const request = ++historyRequest;
   const res = await fetch("/api/admin/history");
   const data = await res.json();
+  if (request !== historyRequest) return;
   const grid = el("historyGrid");
   const sessions = data.sessions || [];
+  historyIds = sessions.map(s => s.session_id);
+  el("btnClearHistory").disabled = !sessions.length;
   if (!sessions.length) {
     grid.innerHTML = `<div class="card-subtle" style="grid-column:1/-1;color:var(--ink-muted);">Belum ada jejak sesi foto yang tersimpan.</div>`;
     return;
@@ -197,6 +203,37 @@ async function loadHistory() {
     grid.appendChild(card);
   });
 }
+
+const clearDialog = el("clearHistoryDialog");
+let confirmedIds = [];
+el("btnClearHistory").onclick = () => {
+  if (!historyIds.length) return;
+  confirmedIds = historyIds.slice();
+  el("clearHistoryCount").textContent = confirmedIds.length;
+  clearDialog.showModal();
+};
+el("cancelClearHistory").onclick = () => clearDialog.close();
+clearDialog.oncancel = event => {
+  if (el("confirmClearHistory").disabled) event.preventDefault();
+};
+el("confirmClearHistory").onclick = async () => {
+  el("confirmClearHistory").disabled = el("cancelClearHistory").disabled = true;
+  try {
+    const res = await fetch("/api/admin/history", {
+      method: "DELETE", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true, ids: confirmedIds }),
+    });
+    const data = await res.json();
+    clearDialog.close();
+    showToast(data.ok ? data.deleted + " catatan riwayat dihapus." : data.error);
+    await loadHistory();
+  } catch (_) {
+    clearDialog.close();
+    showToast("Periksa koneksi dan muat ulang riwayat.");
+  } finally {
+    el("confirmClearHistory").disabled = el("cancelClearHistory").disabled = false;
+  }
+};
 
 /* 3. Custom Frame Builder */
 function applyFramePreset(preset, w, h) {
@@ -829,6 +866,32 @@ el("btnGen100Vouchers").onclick = async () => {
   if (data.ok) {
     showToast(`Berhasil menambah ${data.added_count} voucher baru`);
     loadVouchers();
+  }
+};
+el("btnExportVouchers").onclick = async () => {
+  const button = el("btnExportVouchers");
+  button.disabled = true;
+  try {
+    const res = await fetch("/api/admin/vouchers/export", { method: "POST", cache: "no-store" });
+    if (res.headers.get("content-type")?.includes("application/json")) {
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error);
+      if (!data.cancelled) showToast(data.count + " voucher tersimpan di " + data.filename);
+      return;
+    }
+    if (!res.ok) throw new Error();
+    const url = URL.createObjectURL(await res.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "vouchers_tersedia.txt";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  } catch (_) {
+    showToast("Gagal mengunduh voucher. Coba lagi.");
+  } finally {
+    button.disabled = false;
   }
 };
 el("btnCopyAvailableVouchers").onclick = async () => {

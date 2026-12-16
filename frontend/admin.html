@@ -159,8 +159,20 @@
             <h2 style="font-size: 18px; font-weight: 700;">Jejak &amp; Riwayat Sesi Foto</h2>
             <p class="section-sub">Setiap hasil cetak beserta foto mentahnya tercatat otomatis di sini</p>
           </div>
-          <button id="btnRefreshHistory" class="btn btn-secondary btn-sm">Muat Ulang Riwayat</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btnRefreshHistory" class="btn btn-secondary btn-sm">Muat Ulang Riwayat</button>
+            <button id="btnClearHistory" class="btn btn-danger btn-sm" disabled>Hapus Semua</button>
+          </div>
         </div>
+        <dialog class="card frame-dialog" id="clearHistoryDialog" aria-labelledby="clearHistoryTitle" style="max-width:480px;">
+          <h3 id="clearHistoryTitle">Hapus semua riwayat?</h3>
+          <p style="margin:12px 0;">Semua <strong id="clearHistoryCount"></strong> catatan sesi akan hilang dari daftar ini dan tidak bisa dipulihkan lewat aplikasi.</p>
+          <p class="section-sub">File foto dan animasi lokal, Google Drive, antrean unggahan, pendapatan dan stok tetap tersimpan.</p>
+          <div class="exit-actions" style="margin-top:20px;">
+            <button id="cancelClearHistory" class="btn btn-secondary" autofocus>Batal</button>
+            <button id="confirmClearHistory" class="btn btn-danger">Ya, hapus semua</button>
+          </div>
+        </dialog>
         <div id="historyGrid" class="history-grid"></div>
       </div>
 
@@ -282,7 +294,7 @@
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button id="btnGen100Vouchers" class="btn btn-secondary btn-sm" type="button">+ Generate 100 Voucher</button>
               <button id="btnCopyAvailableVouchers" class="btn btn-secondary btn-sm" type="button">Salin Voucher Tersedia</button>
-              <a href="/api/admin/vouchers/export" class="btn btn-secondary btn-sm" style="text-decoration:none;">Download .txt</a>
+              <button id="btnExportVouchers" class="btn btn-secondary btn-sm" type="button">Download .txt</button>
             </div>
           </div>
 

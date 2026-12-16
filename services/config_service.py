@@ -170,6 +170,17 @@ def update_session_log(session_id: str, patch: dict[str, Any]) -> None:
 
 
 @_locked_log
+def clear_sessions_log(expected_ids: list[str]) -> int:
+    """Clear only the confirmed list. Preserve files and pending Drive jobs."""
+    sessions = load_sessions_log()
+    if [item["session_id"] for item in sessions] != expected_ids:
+        raise ValueError("Riwayat berubah. Periksa daftar terbaru dan konfirmasi lagi.")
+    if sessions:
+        atomic_json(SESSIONS_LOG_PATH, {"sessions": []})
+    return len(sessions)
+
+
+@_locked_log
 def delete_session_log(session_id: str) -> dict[str, Any] | None:
     sessions = load_sessions_log()
     removed = next((s for s in sessions if s.get("session_id") == session_id), None)

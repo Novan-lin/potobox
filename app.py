@@ -38,6 +38,7 @@ from services.config_service import (
     SOUNDS_DIR,
     append_session_log,
     archive_old_captures,
+    clear_sessions_log,
     delete_session_log,
     ensure_directories,
     load_frames_config,
@@ -62,6 +63,7 @@ from services.image_service import (
 from services.print_service import check_printer_health, list_printers, print_image
 from services.frame_preview import cut_slots, example_frame, preview_4r, validate_slots
 from services.voucher_service import (
+    available_voucher_codes,
     delete_voucher,
     generate_vouchers,
     get_vouchers_summary,
@@ -508,16 +510,39 @@ def api_admin_vouchers_delete(code: str) -> tuple[Response, int] | Response:
     return jsonify({"ok": True, **get_vouchers_summary()})
 
 
-@app.route("/api/admin/vouchers/export", methods=["GET"])
-def api_admin_vouchers_export() -> Response:
-    summary = get_vouchers_summary()
-    available = [v["code"] for v in summary["vouchers"] if not v.get("used")]
-    text = "\n".join(available)
-    return Response(
-        text,
-        mimetype="text/plain",
-        headers={"Content-Disposition": "attachment; filename=vouchers_tersedia.txt"},
-    )
+@app.route("/api/admin/vouchers/export", methods=["GET", "POST"])
+def api_admin_vouchers_export() -> tuple[Response, int] | Response:
+    if not session.get("studio"):
+        return jsonify(ok=False, error="Masuk kembali ke Studio Admin."), 401
+    codes = available_voucher_codes()
+    if not codes:
+        return jsonify(ok=False, error="Tidak ada voucher tersedia."), 409
+    content = "\r\n".join(codes).encode("utf-8")
+    filename = "vouchers_tersedia.txt"
+    window = app.config.get("NATIVE_WINDOW")
+    if request.method == "POST" and window is not None:
+        try:
+            import webview
+
+            # pywebview 5 uses SAVE_DIALOG, newer versions provide FileDialog.SAVE.
+            kind = webview.FileDialog.SAVE if hasattr(webview, "FileDialog") else webview.SAVE_DIALOG
+            selected = window.create_file_dialog(kind, save_filename=filename, file_types=("Teks (*.txt)",))
+            if not selected:
+                return jsonify(ok=True, cancelled=True)
+            target = Path(selected if isinstance(selected, str) else selected[0])
+            if not target.suffix:
+                target = target.with_suffix(".txt")
+            if target.suffix.lower() != ".txt":
+                return jsonify(ok=False, error="Gunakan nama file dengan akhiran .txt."), 400
+            target.write_bytes(content)
+            return jsonify(ok=True, count=len(codes), filename=target.name)
+        except Exception:
+            app.logger.exception("Gagal menyimpan TXT voucher")
+            return jsonify(ok=False, error="Gagal menyimpan TXT. Coba folder lain."), 500
+    return Response(content, mimetype="text/plain", headers={
+        "Content-Disposition": f"attachment; filename={filename}",
+        "Cache-Control": "no-store",
+    })
 
 
 @app.route("/api/admin/camera/start-digicam", methods=["POST"])
@@ -578,6 +603,23 @@ def api_admin_devices() -> Response:
 @app.route("/api/admin/history", methods=["GET"])
 def api_admin_history() -> Response:
     return jsonify({"ok": True, "sessions": load_sessions_log()})
+
+
+@app.delete("/api/admin/history")
+def api_admin_clear_history() -> tuple[Response, int] | Response:
+    if not session.get("studio"):
+        return jsonify(ok=False, error="Masuk kembali ke Studio Admin."), 401
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict) or payload.get("confirm") is not True or not isinstance(payload.get("ids"), list):
+        return jsonify(ok=False, error="Konfirmasi penghapusan riwayat diperlukan."), 400
+    try:
+        count = clear_sessions_log(payload["ids"])
+    except ValueError as exc:
+        return jsonify(ok=False, error=str(exc)), 409
+    except OSError:
+        app.logger.exception("Gagal menghapus riwayat")
+        return jsonify(ok=False, error="Riwayat tidak dapat disimpan. Coba lagi."), 500
+    return jsonify(ok=True, deleted=count)
 
 
 @app.route("/api/admin/history/<session_id>", methods=["DELETE"])
@@ -816,7 +858,11 @@ def main() -> None:
 
             win.expose(exit_app)
             win.events.closed += release_webcam
-            webview.start(private_mode=False)
+            app.config["NATIVE_WINDOW"] = win
+            try:
+                webview.start(private_mode=False)
+            finally:
+                app.config.pop("NATIVE_WINDOW", None)
             release_webcam()
             return
         except ImportError:

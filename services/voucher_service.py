@@ -17,6 +17,11 @@ def _load_vouchers() -> list[dict[str, Any]]:
     return data.get("vouchers", [])
 
 
+def available_voucher_codes() -> list[str]:
+    """Export the current list without generating new vouchers."""
+    return [v["code"] for v in _load_vouchers() if not v.get("used")]
+
+
 def _save_vouchers(vouchers: list[dict[str, Any]]) -> None:
     _write_json(VOUCHERS_PATH, {"vouchers": vouchers})
 

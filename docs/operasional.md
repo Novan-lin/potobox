@@ -43,3 +43,9 @@ Buka **Studio Admin → Pengaturan & RFID → Google Drive & QR Code**. Pilih **
 - Untuk mengirim ke Drive, aktifkan unggah otomatis dan hubungkan akun. Setelah cetak, aplikasi mengutamakan foto berbingkai dan animasi sebelum menampilkan QR. Foto asli dapat menyusul. Layar QR menampilkan format yang sudah berhasil diunggah. Bila unggahan animasi terputus, QR untuk foto tetap tersedia dan antrean mencoba lagi.
 - Hitung mundur pemindaian dimulai setelah gambar QR tampil. Jika QR belum tersedia setelah 60 detik, kios menampilkan pesan untuk menghubungi petugas dan memakai waktu kembali biasa. Pelanggan tetap bisa menekan **Selesai**.
 - Cek **Jejak & Riwayat Foto** untuk mengunduh file lokal dan melihat format yang sudah dikirim ke Drive. Segarkan setelah proses selesai. Jika pembuatan MP4 gagal, periksa dukungan codec OpenCV di PC dan gunakan GIF sementara. Sesi lama tidak diproses ulang otomatis.
+
+## Unduh voucher dan kosongkan riwayat
+
+- Di **Voucher & Kode Akses**, tekan **Download .txt**. Pilih lokasi penyimpanan di aplikasi desktop atau kios. Di browser, periksa folder unduhan. Berkas berisi satu kode sekali pakai yang masih tersedia per baris. Ekspor tidak menandai voucher sebagai terpakai.
+- Di **Jejak & Riwayat Foto**, tekan **Hapus Semua** di kanan atas. Periksa jumlah sesi sebelum menyetujui. Bila daftar berubah, periksa ulang dan konfirmasi lagi.
+- Penghapusan massal hanya mengosongkan daftar. File lokal dan Drive, antrean unggahan, stok, serta catatan pendapatan tetap ada. Simpan tautan Drive yang masih diperlukan sebelum menghapus riwayat karena tombol akses tiap sesi ikut hilang.
